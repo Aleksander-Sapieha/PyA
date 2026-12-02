@@ -134,9 +134,6 @@ int main(int argc, char** argv)
         std::filesystem::path object_path = assembly_path;
         object_path.replace_extension(".o");
 
-        std::filesystem::path executable_path = assembly_path;
-        executable_path.replace_extension();
-
         run_command({
             "nasm", "-f", "elf64",
             "-o", object_path.string(), assembly_path.string()
