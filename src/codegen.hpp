@@ -1,0 +1,40 @@
+#pragma once
+
+#include "ast.hpp"
+
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+class CodeGenerator
+{
+public:
+    std::string generate(const Program& program);
+
+private:
+    std::string output;
+
+    int label_counter = 0;
+    int string_counter = 0;
+    int stack_size = 0;
+
+    std::unordered_map<std::string, int> variable_offsets;
+    std::unordered_map<std::string, std::string> string_labels;
+    std::unordered_map<std::string, bool> external_functions;
+    std::vector<std::pair<std::string, std::string>> loop_labels;
+
+    void generate_function(const Function& function);
+    void generate_statements(const std::vector<Statement>& statements);
+    void generate_statement(const Statement& statement);
+    void generate_expression(const Expression& expression);
+    void generate_call(const Expression& expression);
+
+    void collect_variables(const std::vector<Statement>& statements);
+    void collect_strings(const Program& program);
+    void collect_string_expression(const Expression& expression);
+    void collect_string_statements(const std::vector<Statement>& statements);
+
+    std::string next_label();
+    std::string get_string_label(const std::string& value);
+};

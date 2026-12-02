@@ -1,0 +1,36 @@
+#pragma once
+
+#include "lexer.hpp"
+#include "ast.hpp"
+
+class Parser
+{
+public:
+    explicit Parser(const std::vector<Token>& tokens);
+
+    Program parse();
+
+private:
+    const std::vector<Token>& tokens;
+    size_t position = 0;
+
+    const Token& current() const;
+    const Token& advance();
+    bool match(TokenType type);
+    void expect(TokenType type);
+
+    ExternalFunction parse_external();
+    Function parse_function();
+    std::vector<Statement> parse_block();
+    Statement parse_statement();
+    Statement parse_if();
+    Statement parse_while();
+
+    std::unique_ptr<Expression> parse_expression();
+    std::unique_ptr<Expression> parse_comparison();
+    std::unique_ptr<Expression> parse_primary();
+    std::unique_ptr<Expression> parse_call();
+    std::unique_ptr<Expression> parse_additive();
+    std::unique_ptr<Expression> parse_multiplicative();
+    std::unique_ptr<Expression> parse_unary();
+};

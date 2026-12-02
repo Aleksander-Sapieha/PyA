@@ -1,0 +1,503 @@
+
+#include "parser.hpp"
+
+#include <stdexcept>
+#include <string>
+
+Parser::Parser(const std::vector<Token>& tokens)
+    : tokens(tokens)
+{
+}
+
+const Token& Parser::current() const
+{
+    return tokens[position];
+}
+
+const Token& Parser::advance()
+{
+    return tokens[position++];
+}
+
+bool Parser::match(TokenType type)
+{
+    if (current().type != type)
+        return false;
+
+    advance();
+    return true;
+}
+
+void Parser::expect(TokenType type)
+{
+    if (current().type != type)
+    {
+        throw std::runtime_error(
+            "Expected token type " +
+            std::to_string(static_cast<int>(type)) +
+            ", got " +
+            std::to_string(static_cast<int>(current().type)) +
+            " at line " +
+            std::to_string(current().line) +
+            " (value: '" + current().value + "')"
+        );
+    }
+
+    advance();
+}
+
+Program Parser::parse()
+{
+    Program program;
+
+    while (current().type != TokenType::End)
+    {
+        if (match(TokenType::Newline))
+            continue;
+
+        if (current().type == TokenType::External)
+        {
+            program.externals.push_back(parse_external());
+        }
+        else
+        {
+            program.functions.push_back(parse_function());
+        }
+    }
+
+    return program;
+}
+
+ExternalFunction Parser::parse_external()
+{
+    ExternalFunction external;
+
+    expect(TokenType::External);
+
+    if (match(TokenType::Int))
+        external.return_type = "int";
+    else
+        throw std::runtime_error("Unsupported external return type");
+
+    if (current().type != TokenType::Identifier)
+        throw std::runtime_error("Expected external function name");
+
+    external.name = advance().value;
+
+    expect(TokenType::LeftParen);
+
+    if (current().type != TokenType::RightParen)
+    {
+        while (true)
+        {
+            if (match(TokenType::Int))
+                external.parameter_types.push_back("int");
+            else if (match(TokenType::Str))
+                external.parameter_types.push_back("str");
+            else
+                throw std::runtime_error("Unsupported parameter type");
+
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error("Expected parameter name");
+
+            external.parameter_names.push_back(advance().value);
+
+            if (!match(TokenType::Comma))
+                break;
+        }
+    }
+
+    expect(TokenType::RightParen);
+    expect(TokenType::Newline);
+
+    return external;
+}
+
+Function Parser::parse_function()
+{
+    Function function;
+
+    expect(TokenType::Def);
+
+    if (current().type != TokenType::Identifier)
+        throw std::runtime_error("Expected function name");
+
+    function.name = advance().value;
+
+    expect(TokenType::LeftParen);
+
+    // Parse parameters.
+    if (current().type != TokenType::RightParen)
+    {
+        while (true)
+        {
+            std::string parameter_type;
+
+            if (match(TokenType::Int))
+                parameter_type = "int";
+            else if (match(TokenType::Str))
+                parameter_type = "str";
+            else
+                throw std::runtime_error(
+                    "Unsupported function parameter type"
+                );
+
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error("Expected parameter name");
+
+            function.parameter_types.push_back(parameter_type);
+            function.parameter_names.push_back(advance().value);
+
+            if (!match(TokenType::Comma))
+                break;
+        }
+    }
+
+    expect(TokenType::RightParen);
+    expect(TokenType::Arrow);
+
+    if (!match(TokenType::Int))
+        throw std::runtime_error("Expected return type");
+
+    function.return_type = "int";
+
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    function.body = parse_block();
+
+    return function;
+}
+std::vector<Statement> Parser::parse_block()
+{
+    std::vector<Statement> statements;
+
+    while (current().type != TokenType::Dedent &&
+           current().type != TokenType::End)
+    {
+        if (match(TokenType::Newline))
+            continue;
+
+        statements.push_back(parse_statement());
+    }
+
+    expect(TokenType::Dedent);
+
+    return statements;
+}
+
+Statement Parser::parse_statement()
+{
+    if (current().type == TokenType::If)
+        return parse_if();
+
+    if (current().type == TokenType::While)
+        return parse_while();
+
+    if (match(TokenType::Break))
+    {
+        Statement statement;
+        statement.type = Statement::Break;
+        expect(TokenType::Newline);
+        return statement;
+    }
+
+    if (match(TokenType::Continue))
+    {
+        Statement statement;
+        statement.type = Statement::Continue;
+        expect(TokenType::Newline);
+        return statement;
+    }
+
+    if (match(TokenType::Return))
+    {
+        Statement statement;
+        statement.type = Statement::Return;
+        statement.expression = parse_expression();
+
+        expect(TokenType::Newline);
+
+        return statement;
+    }
+
+    if (match(TokenType::Int))
+    {
+        Statement statement;
+        statement.type = Statement::VariableDeclaration;
+
+        if (current().type != TokenType::Identifier)
+            throw std::runtime_error("Expected variable name");
+
+        statement.name = advance().value;
+
+        expect(TokenType::Equal);
+
+        statement.expression = parse_expression();
+
+        expect(TokenType::Newline);
+
+        return statement;
+    }
+
+    if (current().type == TokenType::Identifier)
+    {
+        // Identifier followed by '(' means a function call.
+        if (position + 1 < tokens.size() &&
+            tokens[position + 1].type == TokenType::LeftParen)
+        {
+            Statement statement;
+            statement.type = Statement::ExpressionStatement;
+            statement.expression = parse_call();
+
+            expect(TokenType::Newline);
+
+            return statement;
+        }
+
+        Statement statement;
+        statement.type = Statement::Assignment;
+        statement.name = advance().value;
+
+        expect(TokenType::Equal);
+
+        statement.expression = parse_expression();
+
+        expect(TokenType::Newline);
+
+        return statement;
+    }
+
+    throw std::runtime_error(
+        "Unsupported statement at line " +
+        std::to_string(current().line)
+    );
+}
+
+Statement Parser::parse_if()
+{
+    Statement statement;
+    statement.type = Statement::If;
+
+    expect(TokenType::If);
+
+    statement.condition = parse_comparison();
+
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    statement.body = parse_block();
+
+    if (match(TokenType::Else))
+    {
+        expect(TokenType::Colon);
+        expect(TokenType::Newline);
+        expect(TokenType::Indent);
+
+        statement.else_body = parse_block();
+    }
+
+    return statement;
+}
+
+Statement Parser::parse_while()
+{
+    Statement statement;
+    statement.type = Statement::While;
+
+    expect(TokenType::While);
+
+    statement.condition = parse_comparison();
+
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    statement.body = parse_block();
+
+    return statement;
+}
+
+std::unique_ptr<Expression> Parser::parse_expression()
+{
+    return parse_comparison();
+}
+
+std::unique_ptr<Expression> Parser::parse_comparison()
+{
+    auto left = parse_additive();
+
+    TokenType type = current().type;
+
+    if (type == TokenType::EqualEqual ||
+        type == TokenType::NotEqual ||
+        type == TokenType::Greater ||
+        type == TokenType::Less ||
+        type == TokenType::GreaterEqual ||
+        type == TokenType::LessEqual)
+    {
+        std::string op = advance().value;
+        auto right = parse_additive();
+
+        auto expression = std::make_unique<Expression>();
+
+        expression->type = Expression::Binary;
+        expression->op = op;
+        expression->left = std::move(left);
+        expression->right = std::move(right);
+
+        return expression;
+    }
+
+    return left;
+}
+
+std::unique_ptr<Expression> Parser::parse_additive()
+{
+    auto left = parse_multiplicative();
+
+    while (current().type == TokenType::Plus ||
+           current().type == TokenType::Minus)
+    {
+        std::string op = advance().value;
+        auto right = parse_multiplicative();
+
+        auto expression = std::make_unique<Expression>();
+
+        expression->type = Expression::Binary;
+        expression->op = op;
+        expression->left = std::move(left);
+        expression->right = std::move(right);
+
+        left = std::move(expression);
+    }
+
+    return left;
+}
+
+std::unique_ptr<Expression> Parser::parse_multiplicative()
+{
+    auto left = parse_unary();
+
+    while (current().type == TokenType::Star ||
+           current().type == TokenType::Slash)
+    {
+        std::string op = advance().value;
+        auto right = parse_unary();
+
+        auto expression = std::make_unique<Expression>();
+        expression->type = Expression::Binary;
+        expression->op = op;
+        expression->left = std::move(left);
+        expression->right = std::move(right);
+
+        left = std::move(expression);
+    }
+
+    return left;
+}
+std::unique_ptr<Expression> Parser::parse_primary()
+{
+    if (current().type == TokenType::Integer)
+    {
+        auto expression = std::make_unique<Expression>();
+
+        expression->type = Expression::Integer;
+        expression->value = std::stoi(advance().value);
+
+        return expression;
+    }
+
+    if (current().type == TokenType::String)
+    {
+        auto expression = std::make_unique<Expression>();
+
+        expression->type = Expression::String;
+        expression->string_value = advance().value;
+
+        return expression;
+    }
+
+    if (current().type == TokenType::Identifier)
+    {
+        if (position + 1 < tokens.size() &&
+            tokens[position + 1].type == TokenType::LeftParen)
+        {
+            return parse_call();
+        }
+
+        auto expression = std::make_unique<Expression>();
+
+        expression->type = Expression::Variable;
+        expression->name = advance().value;
+
+        return expression;
+    }
+    if (current().type == TokenType::LeftParen)
+    {
+        advance();
+
+        auto expression = parse_expression();
+
+        if (current().type != TokenType::RightParen)
+            throw std::runtime_error("Expected ')'");
+
+        advance();
+
+        return expression;
+    }
+
+    throw std::runtime_error(
+        "Expected expression at line " +
+        std::to_string(current().line)
+    );
+}
+
+std::unique_ptr<Expression> Parser::parse_unary()
+{
+    if (current().type == TokenType::Minus)
+    {
+        advance();
+
+        auto expression = std::make_unique<Expression>();
+        expression->type = Expression::Binary;
+        expression->op = "-";
+        expression->left = std::make_unique<Expression>();
+
+        expression->left->type = Expression::Integer;
+        expression->left->value = 0;
+
+        expression->right = parse_unary();
+
+        return expression;
+    }
+
+    return parse_primary();
+}
+
+std::unique_ptr<Expression> Parser::parse_call()
+{
+    auto expression = std::make_unique<Expression>();
+
+    expression->type = Expression::Call;
+    expression->name = advance().value;
+
+    expect(TokenType::LeftParen);
+
+    if (current().type != TokenType::RightParen)
+    {
+        while (true)
+        {
+            expression->arguments.push_back(parse_expression());
+
+            if (!match(TokenType::Comma))
+                break;
+        }
+    }
+
+    expect(TokenType::RightParen);
+
+    return expression;
+}

@@ -1,0 +1,262 @@
+#include "lexer.hpp"
+
+#include <cctype>
+#include <stdexcept>
+#include <vector>
+#include <stdexcept>
+
+Lexer::Lexer(const std::string& source)
+    : source(source)
+{
+}
+
+std::vector<Token> Lexer::tokenize()
+{
+    std::vector<Token> tokens;
+    std::vector<int> indentation = {0};
+
+    size_t i = 0;
+    int line = 1;
+    bool line_start = true;
+
+    while (i < source.size())
+    {
+        if (line_start)
+        {
+            int spaces = 0;
+
+            while (i < source.size() &&
+                   (source[i] == ' ' || source[i] == '\t'))
+            {
+                spaces += source[i] == '\t' ? 4 : 1;
+                ++i;
+            }
+
+            if (i >= source.size())
+                break;
+
+            if (source[i] == '\n')
+            {
+                tokens.push_back({TokenType::Newline, "\\n", line});
+                ++i;
+                ++line;
+                continue;
+            }
+
+            if (source[i] == '#')
+            {
+                while (i < source.size() && source[i] != '\n')
+                    ++i;
+
+                continue;
+            }
+
+            if (spaces > indentation.back())
+            {
+                indentation.push_back(spaces);
+                tokens.push_back({TokenType::Indent, "", line});
+            }
+            else
+            {
+                while (spaces < indentation.back())
+                {
+                    indentation.pop_back();
+                    tokens.push_back({TokenType::Dedent, "", line});
+                }
+
+                if (spaces != indentation.back())
+                    throw std::runtime_error(
+                        "Invalid indentation at line " +
+                        std::to_string(line)
+                    );
+            }
+
+            line_start = false;
+        }
+
+        char c = source[i];
+
+        if (c == ' ' || c == '\t' || c == '\r')
+        {
+            ++i;
+            continue;
+        }
+
+        if (c == '\n')
+        {
+            tokens.push_back({TokenType::Newline, "\\n", line});
+            ++line;
+            ++i;
+            line_start = true;
+            continue;
+        }
+
+        if (c == '#')
+        {
+            while (i < source.size() && source[i] != '\n')
+                ++i;
+
+            continue;
+        }
+
+        if (c == '"')
+        {
+            std::string value;
+            ++i;
+
+            while (i < source.size() && source[i] != '"')
+            {
+                if (source[i] == '\\' && i + 1 < source.size())
+                {
+                    ++i;
+
+                    if (source[i] == 'n')
+                        value += '\n';
+                    else if (source[i] == 't')
+                        value += '\t';
+                    else
+                        value += source[i];
+                }
+                else
+                {
+                    value += source[i];
+                }
+
+                ++i;
+            }
+
+            if (i >= source.size())
+                throw std::runtime_error(
+                    "Unterminated string literal"
+                );
+
+            ++i;
+
+            tokens.push_back({
+                TokenType::String,
+                value,
+                line
+            });
+
+            continue;
+        }
+
+        if (std::isdigit(static_cast<unsigned char>(c)))
+        {
+            size_t start = i;
+
+            while (i < source.size() &&
+                   std::isdigit(static_cast<unsigned char>(source[i])))
+                ++i;
+
+            tokens.push_back({
+                TokenType::Integer,
+                source.substr(start, i - start),
+                line
+            });
+
+            continue;
+        }
+
+        if (std::isalpha(static_cast<unsigned char>(c)) || c == '_')
+        {
+            size_t start = i;
+
+            while (i < source.size())
+            {
+                char ch = source[i];
+
+                if (!std::isalnum(static_cast<unsigned char>(ch)) &&
+                    ch != '_')
+                    break;
+
+                ++i;
+            }
+
+
+            std::string word = source.substr(start, i - start);
+            TokenType type = TokenType::Identifier;
+
+            if (word == "def")
+                type = TokenType::Def;
+            else if (word == "int")
+                type = TokenType::Int;
+            else if (word == "return")
+                type = TokenType::Return;
+            else if (word == "if")
+                type = TokenType::If;
+            else if (word == "else")
+                type = TokenType::Else;
+            else if (word == "External")
+                type = TokenType::External;
+            else if (word == "str")
+                type = TokenType::Str;
+            else if (word == "while")
+                type = TokenType::While;
+            else if (word == "break")
+                type = TokenType::Break;
+            else if (word == "continue")
+                type = TokenType::Continue;
+
+            tokens.push_back({type, word, line});
+            continue;
+
+        }
+
+        
+
+        auto add = [&](TokenType type, size_t count)
+        {
+            tokens.push_back({
+                type,
+                source.substr(i, count),
+                line
+            });
+
+            i += count;
+        };
+
+        if (source.compare(i, 2, "->") == 0)
+            add(TokenType::Arrow, 2);
+        else if (source.compare(i, 2, "==") == 0)
+            add(TokenType::EqualEqual, 2);
+        else if (source.compare(i, 2, "!=") == 0)
+            add(TokenType::NotEqual, 2);
+        else if (source.compare(i, 2, ">=") == 0)
+            add(TokenType::GreaterEqual, 2);
+        else if (source.compare(i, 2, "<=") == 0)
+            add(TokenType::LessEqual, 2);
+        else
+        {
+            switch (c)
+            {
+                case '=': add(TokenType::Equal, 1); break;
+                case '>': add(TokenType::Greater, 1); break;
+                case '<': add(TokenType::Less, 1); break;
+                case '+': add(TokenType::Plus, 1); break;
+                case '-': add(TokenType::Minus, 1); break;
+                case '*': add(TokenType::Star, 1); break;
+                case '/': add(TokenType::Slash, 1); break;
+                case '(': add(TokenType::LeftParen, 1); break;
+                case ')': add(TokenType::RightParen, 1); break;
+                case ':': add(TokenType::Colon, 1); break;
+
+                default:
+                    throw std::runtime_error(
+                        "Unexpected character at line " +
+                        std::to_string(line)
+                    );
+            }
+        }
+    }
+
+    while (indentation.size() > 1)
+    {
+        indentation.pop_back();
+        tokens.push_back({TokenType::Dedent, "", line});
+    }
+
+    tokens.push_back({TokenType::End, "", line});
+
+    return tokens;
+}

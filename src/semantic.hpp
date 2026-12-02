@@ -1,0 +1,34 @@
+#pragma once
+
+#include "ast.hpp"
+
+#include <string>
+#include <unordered_map>
+
+class SemanticAnalyzer
+{
+public:
+    bool analyze(const Program& program);
+
+    const std::string& error() const;
+
+private:
+    std::string error_message;
+
+    std::unordered_map<std::string, ExternalFunction> externals;
+    std::unordered_map<std::string, std::string> user_functions;
+    std::unordered_map<std::string, int> variable_offsets;
+    std::unordered_map<std::string, std::vector<std::string>>
+    user_function_parameters;
+
+    bool analyze_function(const Function& function);
+
+    bool analyze_statements(
+        const std::vector<Statement>& statements,
+        int loop_depth
+    );
+
+    bool analyze_expression(const Expression& expression);
+
+    bool analyze_call(const Expression& expression);
+};

@@ -1,0 +1,74 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+struct Expression {
+    enum Type {
+        Integer,
+        String,
+        Variable,
+        Binary,
+        Call
+    };
+
+    Type type;
+
+    int value = 0;
+    std::string name;
+    std::string op;
+    std::string string_value;
+
+    std::unique_ptr<Expression> left;
+    std::unique_ptr<Expression> right;
+
+    std::vector<std::unique_ptr<Expression>> arguments;
+};
+
+struct Statement {
+    enum Type {
+        VariableDeclaration,
+        Assignment,
+        Return,
+        If,
+        ExpressionStatement,
+        While,
+        Break,
+        Continue,
+    };
+
+    Type type;
+
+    std::string name;
+    std::string op;
+
+    std::unique_ptr<Expression> expression;
+    std::unique_ptr<Expression> condition;
+
+    std::vector<Statement> body;
+    std::vector<Statement> else_body;
+};
+
+struct ExternalFunction {
+    std::string name;
+    std::string return_type;
+
+    std::vector<std::string> parameter_types;
+    std::vector<std::string> parameter_names;
+};
+
+struct Function {
+    std::string name;
+    std::string return_type;
+
+    std::vector<std::string> parameter_types;
+    std::vector<std::string> parameter_names;
+
+    std::vector<Statement> body;
+};
+
+struct Program {
+    std::vector<ExternalFunction> externals;
+    std::vector<Function> functions;
+};
