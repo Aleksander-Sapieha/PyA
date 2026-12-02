@@ -70,7 +70,7 @@ int main(int argc, char** argv)
     if (argc != 3)
     {
         std::cerr << "Usage: pya <input.pya> <output.asm>\n"
-                  << "Creates the assembly, object, and executable files.\n";
+                  << "Creates the assembly, and object files\n";
         return 1;
     }
 
