@@ -447,7 +447,7 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Break;
             else if (word == "continue")
                 type = TokenType::Continue;
-            else if (word == "c")
+            else if (word == "c11")
             {
                 type = TokenType::C11;
 
