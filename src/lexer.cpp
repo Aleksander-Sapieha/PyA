@@ -20,9 +20,104 @@ std::vector<Token> Lexer::tokenize()
     bool line_start = true;
     bool assembly_header = false;
     bool assembly_block_pending = false;
+    bool c_header = false;
+    bool c_block_pending = false;
 
     while (i < source.size())
     {
+        if (line_start && c_block_pending)
+        {
+            c_block_pending = false;
+            const int c_line = line;
+            int c_indent = 0;
+            bool captured = false;
+            std::string c;
+
+            while (i < source.size())
+            {
+                const size_t line_start_index = i;
+                int spaces = 0;
+                while (i < source.size() &&
+                       (source[i] == ' ' || source[i] == '\t'))
+                {
+                    spaces += source[i] == '\t' ? 4 : 1;
+                    ++i;
+                }
+
+                const size_t content_start = i;
+                size_t line_end = i;
+                while (line_end < source.size() &&
+                       source[line_end] != '\n')
+                    ++line_end;
+
+                const size_t content_end =
+                    (line_end > content_start &&
+                     source[line_end - 1] == '\r')
+                        ? line_end - 1
+                        : line_end;
+                const bool blank = content_start == content_end;
+
+                if (!blank && !captured)
+                {
+                    if (spaces <= indentation.back())
+                        throw std::runtime_error(
+                            "C block must be indented at line " +
+                            std::to_string(line)
+                        );
+
+                    c_indent = spaces;
+                    captured = true;
+                    tokens.push_back({TokenType::Indent, "", line});
+                }
+                else if (!blank && spaces < c_indent)
+                {
+                    i = line_start_index;
+                    break;
+                }
+
+                if (captured)
+                {
+                    if (blank)
+                    {
+                        c += '\n';
+                    }
+                    else
+                    {
+                        size_t c_start = line_start_index;
+                        int removed_spaces = 0;
+                        while (c_start < content_start &&
+                               removed_spaces < c_indent)
+                        {
+                            removed_spaces +=
+                                source[c_start] == '\t' ? 4 : 1;
+                            ++c_start;
+                        }
+
+                        c.append(source, c_start, content_end - c_start);
+                        c += '\n';
+                    }
+                }
+
+                i = line_end;
+                if (i < source.size())
+                {
+                    ++i;
+                    ++line;
+                }
+            }
+
+            if (!captured)
+                throw std::runtime_error(
+                    "C block must contain an indented line at line " +
+                    std::to_string(c_line)
+                );
+
+            tokens.push_back({TokenType::C11Text, std::move(c), c_line});
+            tokens.push_back({TokenType::Dedent, "", line});
+            line_start = true;
+            continue;
+        }
+
         if (line_start && assembly_block_pending)
         {
             assembly_block_pending = false;
@@ -191,6 +286,11 @@ std::vector<Token> Lexer::tokenize()
                 assembly_block_pending = true;
                 assembly_header = false;
             }
+            if (c_header)
+            {
+                c_block_pending = true;
+                c_header = false;
+            }
             ++line;
             ++i;
             line_start = true;
@@ -347,6 +447,19 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Break;
             else if (word == "continue")
                 type = TokenType::Continue;
+            else if (word == "c")
+            {
+                type = TokenType::C11;
+
+                size_t lookahead = i;
+                while (lookahead < source.size() &&
+                       (source[lookahead] == ' ' ||
+                        source[lookahead] == '\t' ||
+                        source[lookahead] == '\r'))
+                    ++lookahead;
+                c_header =
+                    lookahead < source.size() && source[lookahead] == ':';
+            }
             else if (word == "asm")
             {
                 type = TokenType::Asm;

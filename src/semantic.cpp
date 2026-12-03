@@ -379,6 +379,16 @@ bool SemanticAnalyzer::analyze_statements(
                 break;
             }
 
+            case Statement::C11:
+            {
+                if (statement.c.empty())
+                {
+                    error_message = "C block cannot be empty";
+                    return false;
+                }
+                break;
+            }
+
             case Statement::Assembly:
             {
                 size_t position = 0;

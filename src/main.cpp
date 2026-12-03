@@ -139,6 +139,81 @@ int main(int argc, char** argv)
             "-o", object_path.string(), assembly_path.string()
         });
 
+        if (!codegen.inline_c_blocks().empty())
+        {
+            std::vector<std::string> c_object_paths;
+
+            for (size_t i = 0;
+                 i < codegen.inline_c_blocks().size();
+                 ++i)
+            {
+                const auto& block = codegen.inline_c_blocks()[i];
+                const std::filesystem::path c_source_path =
+                    assembly_path.parent_path() /
+                    (assembly_path.stem().string() +
+                     ".inline_c_" + std::to_string(i) + ".c");
+                std::filesystem::path c_object_path = c_source_path;
+                c_object_path.replace_extension(".o");
+
+                std::ofstream c_source(c_source_path);
+                if (!c_source)
+                    throw std::runtime_error(
+                        "Cannot create inline C source file"
+                    );
+
+                c_source
+                    << "void " << block.first << "(void)\n"
+                    << "{\n"
+                    << block.second
+                    << "\n}\n";
+                c_source.close();
+
+                if (!c_source)
+                    throw std::runtime_error(
+                        "Failed to write inline C source file"
+                    );
+
+                run_command({
+                    "gcc", "-std=c11", "-fPIC", "-c",
+                    "-o", c_object_path.string(),
+                    c_source_path.string()
+                });
+                c_object_paths.push_back(c_object_path.string());
+            }
+
+            const std::filesystem::path merged_object =
+                assembly_path.parent_path() /
+                (assembly_path.stem().string() + ".merged.o");
+
+            std::vector<std::string> link_arguments = {
+                "ld", "-r", "-o", merged_object.string(),
+                object_path.string()
+            };
+            link_arguments.insert(
+                link_arguments.end(),
+                c_object_paths.begin(),
+                c_object_paths.end()
+            );
+            run_command(link_arguments);
+
+            run_command({"rm", object_path.string()});
+            run_command({"mv", merged_object.string(), object_path.string()});
+
+            for (size_t i = 0;
+                 i < codegen.inline_c_blocks().size();
+                 ++i)
+            {
+                const std::filesystem::path c_source =
+                    assembly_path.parent_path() /
+                    (assembly_path.stem().string() +
+                     ".inline_c_" + std::to_string(i) + ".c");
+                std::filesystem::path c_object_path = c_source;
+                c_object_path.replace_extension(".o");
+                run_command({"rm", c_source.string()});
+                run_command({"rm", c_object_path.string()});
+            }
+        }
+
         run_command({
             "rm", assembly_path.string()
         });

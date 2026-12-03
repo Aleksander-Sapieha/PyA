@@ -8,6 +8,12 @@ std::string CodeGenerator::next_label()
     return ".L" + std::to_string(label_counter++);
 }
 
+const std::vector<std::pair<std::string, std::string>>&
+CodeGenerator::inline_c_blocks() const
+{
+    return c_blocks;
+}
+
 std::string CodeGenerator::substitute_assembly_variables(
     const std::string& assembly
 ) const
@@ -110,6 +116,25 @@ void CodeGenerator::collect_strings(const Program& program)
 
     for (const auto& function : program.functions)
         collect_string_statements(function.body);
+}
+
+void CodeGenerator::collect_inline_c_statements(
+    const std::vector<Statement>& statements
+)
+{
+    for (const auto& statement : statements)
+    {
+        if (statement.type == Statement::C11)
+        {
+            c_blocks.push_back({
+                "__pyc_c" + std::to_string(c_counter++),
+                statement.c
+            });
+        }
+
+        collect_inline_c_statements(statement.body);
+        collect_inline_c_statements(statement.else_body);
+    }
 }
 
 void CodeGenerator::collect_variables(
@@ -680,6 +705,15 @@ void CodeGenerator::generate_statement(
             break;
         }
 
+        case Statement::C11:
+        {
+            if (c_counter >= static_cast<int>(c_blocks.size()))
+                throw std::runtime_error("Missing inline C block");
+
+            output += "    call " + c_blocks[c_counter++].first + "\n";
+            break;
+        }
+
         case Statement::Break:
         {
             if (loop_labels.empty())
@@ -850,14 +884,24 @@ std::string CodeGenerator::generate(const Program& program)
         function_return_types[function.name] = function.return_type;
     output.clear();
     label_counter = 0;
+    c_counter = 0;
+    c_blocks.clear();
 
     collect_strings(program);
+
+    c_blocks.clear();
+    c_counter = 0;
+    for (const auto& function : program.functions)
+        collect_inline_c_statements(function.body);
+    c_counter = 0;
 
     // External symbols.
     for (const auto& external : program.externals)
     {
         output += "extern " + external.name + "\n";
     }
+    for (const auto& block : c_blocks)
+        output += "extern " + block.first + "\n";
 
     output += "\n";
 

@@ -63,6 +63,7 @@ struct Statement {
         Break,
         Continue,
         Assembly,
+        C11,
     };
 
     Type type;
@@ -71,6 +72,7 @@ struct Statement {
     std::string op;
     std::string declared_type;
     std::string assembly;
+    std::string c;
 
     std::unique_ptr<Expression> expression;
     std::unique_ptr<Expression> condition;

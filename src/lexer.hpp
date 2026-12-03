@@ -26,6 +26,8 @@ enum class TokenType
     Continue,
     Asm,
     AssemblyText,
+    C11Text,
+    C11,
 
     Arrow,
 

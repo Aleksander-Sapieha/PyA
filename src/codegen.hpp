@@ -11,13 +11,17 @@ class CodeGenerator
 {
 public:
     std::string generate(const Program& program);
+    const std::vector<std::pair<std::string, std::string>>&
+    inline_c_blocks() const;
 
 private:
     std::string output;
 
     int label_counter = 0;
     int string_counter = 0;
+    int c_counter = 0;
     int stack_size = 0;
+    std::vector<std::pair<std::string, std::string>> c_blocks;
 
     std::unordered_map<std::string, int> variable_offsets;
     std::unordered_map<std::string, std::string> variable_types;
@@ -45,6 +49,9 @@ private:
     bool is_struct_type(const std::string& type) const;
 
     void collect_variables(const std::vector<Statement>& statements);
+    void collect_inline_c_statements(
+        const std::vector<Statement>& statements
+    );
     void collect_strings(const Program& program);
     void collect_string_expression(const Expression& expression);
     void collect_string_statements(const std::vector<Statement>& statements);
