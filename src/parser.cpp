@@ -46,6 +46,33 @@ void Parser::expect(TokenType type)
     advance();
 }
 
+std::string Parser::parse_type()
+{
+    std::string type;
+
+    if (match(TokenType::Int))
+        type = "int";
+    else if (match(TokenType::Str))
+        type = "str";
+    else if (match(TokenType::Char))
+    {
+        if (match(TokenType::LeftBracket))
+        {
+            expect(TokenType::RightBracket);
+            type = "char[]";
+        }
+        else
+            type = "char";
+    }
+    else
+        throw std::runtime_error("Unsupported type");
+
+    while (match(TokenType::Star))
+        type += "*";
+
+    return type;
+}
+
 Program Parser::parse()
 {
     Program program;
@@ -74,10 +101,7 @@ ExternalFunction Parser::parse_external()
 
     expect(TokenType::External);
 
-    if (match(TokenType::Int))
-        external.return_type = "int";
-    else
-        throw std::runtime_error("Unsupported external return type");
+    external.return_type = parse_type();
 
     if (current().type != TokenType::Identifier)
         throw std::runtime_error("Expected external function name");
@@ -90,12 +114,7 @@ ExternalFunction Parser::parse_external()
     {
         while (true)
         {
-            if (match(TokenType::Int))
-                external.parameter_types.push_back("int");
-            else if (match(TokenType::Str))
-                external.parameter_types.push_back("str");
-            else
-                throw std::runtime_error("Unsupported parameter type");
+            external.parameter_types.push_back(parse_type());
 
             if (current().type != TokenType::Identifier)
                 throw std::runtime_error("Expected parameter name");
@@ -131,16 +150,7 @@ Function Parser::parse_function()
     {
         while (true)
         {
-            std::string parameter_type;
-
-            if (match(TokenType::Int))
-                parameter_type = "int";
-            else if (match(TokenType::Str))
-                parameter_type = "str";
-            else
-                throw std::runtime_error(
-                    "Unsupported function parameter type"
-                );
+            std::string parameter_type = parse_type();
 
             if (current().type != TokenType::Identifier)
                 throw std::runtime_error("Expected parameter name");
@@ -156,10 +166,7 @@ Function Parser::parse_function()
     expect(TokenType::RightParen);
     expect(TokenType::Arrow);
 
-    if (!match(TokenType::Int))
-        throw std::runtime_error("Expected return type");
-
-    function.return_type = "int";
+    function.return_type = parse_type();
 
     expect(TokenType::Colon);
     expect(TokenType::Newline);
@@ -222,10 +229,13 @@ Statement Parser::parse_statement()
         return statement;
     }
 
-    if (match(TokenType::Int))
+    if (current().type == TokenType::Int ||
+        current().type == TokenType::Char ||
+        current().type == TokenType::Str)
     {
         Statement statement;
         statement.type = Statement::VariableDeclaration;
+        statement.declared_type = parse_type();
 
         if (current().type != TokenType::Identifier)
             throw std::runtime_error("Expected variable name");
@@ -241,38 +251,33 @@ Statement Parser::parse_statement()
         return statement;
     }
 
-    if (current().type == TokenType::Identifier)
+    if (current().type == TokenType::Identifier &&
+        position + 1 < tokens.size() &&
+        tokens[position + 1].type == TokenType::LeftParen)
     {
-        // Identifier followed by '(' means a function call.
-        if (position + 1 < tokens.size() &&
-            tokens[position + 1].type == TokenType::LeftParen)
-        {
-            Statement statement;
-            statement.type = Statement::ExpressionStatement;
-            statement.expression = parse_call();
-
-            expect(TokenType::Newline);
-
-            return statement;
-        }
-
         Statement statement;
-        statement.type = Statement::Assignment;
-        statement.name = advance().value;
-
-        expect(TokenType::Equal);
-
-        statement.expression = parse_expression();
-
+        statement.type = Statement::ExpressionStatement;
+        statement.expression = parse_call();
         expect(TokenType::Newline);
-
         return statement;
     }
 
-    throw std::runtime_error(
-        "Unsupported statement at line " +
-        std::to_string(current().line)
-    );
+    Statement statement;
+    statement.target = parse_expression();
+
+    if (match(TokenType::Equal))
+    {
+        statement.type = Statement::Assignment;
+        statement.expression = parse_expression();
+    }
+    else
+    {
+        statement.type = Statement::ExpressionStatement;
+        statement.expression = std::move(statement.target);
+    }
+
+    expect(TokenType::Newline);
+    return statement;
 }
 
 Statement Parser::parse_if()
@@ -410,6 +415,14 @@ std::unique_ptr<Expression> Parser::parse_primary()
         return expression;
     }
 
+    if (current().type == TokenType::Character)
+    {
+        auto expression = std::make_unique<Expression>();
+        expression->type = Expression::Character;
+        expression->character_value = std::stoi(advance().value);
+        return expression;
+    }
+
     if (current().type == TokenType::String)
     {
         auto expression = std::make_unique<Expression>();
@@ -457,6 +470,18 @@ std::unique_ptr<Expression> Parser::parse_primary()
 
 std::unique_ptr<Expression> Parser::parse_unary()
 {
+    if (current().type == TokenType::Star ||
+        current().type == TokenType::Ampersand)
+    {
+        const TokenType operation = advance().type;
+        auto expression = std::make_unique<Expression>();
+        expression->type = operation == TokenType::Star
+            ? Expression::Dereference
+            : Expression::AddressOf;
+        expression->left = parse_unary();
+        return expression;
+    }
+
     if (current().type == TokenType::Minus)
     {
         advance();

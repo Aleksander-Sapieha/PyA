@@ -14,10 +14,13 @@ public:
 
 private:
     std::string error_message;
+    std::string current_return_type;
+    std::string current_function_name;
 
     std::unordered_map<std::string, ExternalFunction> externals;
     std::unordered_map<std::string, std::string> user_functions;
     std::unordered_map<std::string, int> variable_offsets;
+    std::unordered_map<std::string, std::string> variable_types;
     std::unordered_map<std::string, std::vector<std::string>>
     user_function_parameters;
 
@@ -31,4 +34,10 @@ private:
     bool analyze_expression(const Expression& expression);
 
     bool analyze_call(const Expression& expression);
+    std::string expression_type(const Expression& expression) const;
+    bool types_compatible(
+        const std::string& expected,
+        const std::string& actual
+    ) const;
+    bool is_pointer_type(const std::string& type) const;
 };

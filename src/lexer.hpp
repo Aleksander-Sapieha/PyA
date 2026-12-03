@@ -7,6 +7,7 @@ enum class TokenType
 {
     Identifier,
     Integer,
+    Character,
     External,
     Str,
     String,
@@ -14,6 +15,7 @@ enum class TokenType
 
     Def,
     Int,
+    Char,
     Return,
     If,
     Else,
@@ -35,9 +37,12 @@ enum class TokenType
     Minus,
     Star,
     Slash,
+    Ampersand,
 
     LeftParen,
     RightParen,
+    LeftBracket,
+    RightBracket,
     Colon,
 
     Newline,

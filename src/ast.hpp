@@ -7,15 +7,19 @@
 struct Expression {
     enum Type {
         Integer,
+        Character,
         String,
         Variable,
         Binary,
-        Call
+        Call,
+        AddressOf,
+        Dereference
     };
 
     Type type;
 
     int value = 0;
+    int character_value = 0;
     std::string name;
     std::string op;
     std::string string_value;
@@ -42,9 +46,11 @@ struct Statement {
 
     std::string name;
     std::string op;
+    std::string declared_type;
 
     std::unique_ptr<Expression> expression;
     std::unique_ptr<Expression> condition;
+    std::unique_ptr<Expression> target;
 
     std::vector<Statement> body;
     std::vector<Statement> else_body;

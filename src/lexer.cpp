@@ -141,6 +141,43 @@ std::vector<Token> Lexer::tokenize()
             continue;
         }
 
+        if (c == '\'')
+        {
+            ++i;
+            if (i >= source.size() || source[i] == '\n')
+                throw std::runtime_error("Unterminated character literal");
+
+            char value = source[i++];
+            if (value == '\\')
+            {
+                if (i >= source.size())
+                    throw std::runtime_error("Unterminated character literal");
+
+                const char escaped = source[i++];
+                if (escaped == 'n')
+                    value = '\n';
+                else if (escaped == 't')
+                    value = '\t';
+                else if (escaped == '0')
+                    value = '\0';
+                else
+                    value = escaped;
+            }
+
+            if (i >= source.size() || source[i] != '\'')
+                throw std::runtime_error(
+                    "Character literal must contain exactly one character"
+                );
+
+            ++i;
+            tokens.push_back({
+                TokenType::Character,
+                std::to_string(static_cast<unsigned char>(value)),
+                line
+            });
+            continue;
+        }
+
         if (std::isdigit(static_cast<unsigned char>(c)))
         {
             size_t start = i;
@@ -181,6 +218,8 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Def;
             else if (word == "int")
                 type = TokenType::Int;
+            else if (word == "char")
+                type = TokenType::Char;
             else if (word == "return")
                 type = TokenType::Return;
             else if (word == "if")
@@ -237,8 +276,11 @@ std::vector<Token> Lexer::tokenize()
                 case '-': add(TokenType::Minus, 1); break;
                 case '*': add(TokenType::Star, 1); break;
                 case '/': add(TokenType::Slash, 1); break;
+                case '&': add(TokenType::Ampersand, 1); break;
                 case '(': add(TokenType::LeftParen, 1); break;
                 case ')': add(TokenType::RightParen, 1); break;
+                case '[': add(TokenType::LeftBracket, 1); break;
+                case ']': add(TokenType::RightBracket, 1); break;
                 case ':': add(TokenType::Colon, 1); break;
 
                 default:

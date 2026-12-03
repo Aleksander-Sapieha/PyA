@@ -20,8 +20,10 @@ private:
     int stack_size = 0;
 
     std::unordered_map<std::string, int> variable_offsets;
+    std::unordered_map<std::string, std::string> variable_types;
     std::unordered_map<std::string, std::string> string_labels;
     std::unordered_map<std::string, bool> external_functions;
+    std::unordered_map<std::string, std::string> function_return_types;
     std::vector<std::pair<std::string, std::string>> loop_labels;
 
     void generate_function(const Function& function);
@@ -29,6 +31,9 @@ private:
     void generate_statement(const Statement& statement);
     void generate_expression(const Expression& expression);
     void generate_call(const Expression& expression);
+    bool is_pointer_expression(const Expression& expression) const;
+    bool is_pointer_type(const std::string& type) const;
+    std::string expression_type(const Expression& expression) const;
 
     void collect_variables(const std::vector<Statement>& statements);
     void collect_strings(const Program& program);

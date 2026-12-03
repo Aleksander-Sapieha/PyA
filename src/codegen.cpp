@@ -56,6 +56,9 @@ void CodeGenerator::collect_string_statements(
         if (statement.condition)
             collect_string_expression(*statement.condition);
 
+        if (statement.target)
+            collect_string_expression(*statement.target);
+
         collect_string_statements(statement.body);
         collect_string_statements(statement.else_body);
     }
@@ -83,8 +86,9 @@ void CodeGenerator::collect_variables(
                     "Duplicate variable: " + statement.name
                 );
 
-            stack_size += 4;
+            stack_size += 8;
             variable_offsets[statement.name] = -stack_size;
+            variable_types[statement.name] = statement.declared_type;
         }
 
         collect_variables(statement.body);
@@ -103,6 +107,14 @@ void CodeGenerator::generate_expression(
             output +=
                 "    mov eax, " +
                 std::to_string(expression.value) + "\n";
+            break;
+        }
+
+        case Expression::Character:
+        {
+            output +=
+                "    mov eax, " +
+                std::to_string(expression.character_value) + "\n";
             break;
         }
 
@@ -126,9 +138,16 @@ void CodeGenerator::generate_expression(
                     "Unknown variable: " + expression.name
                 );
 
-            output +=
-                "    mov eax, dword [rbp" +
-                std::to_string(it->second) + "]\n";
+            auto type = variable_types.find(expression.name);
+            if (type != variable_types.end() &&
+                is_pointer_type(type->second))
+                output +=
+                    "    mov rax, qword [rbp" +
+                    std::to_string(it->second) + "]\n";
+            else
+                output +=
+                    "    mov eax, dword [rbp" +
+                    std::to_string(it->second) + "]\n";
 
             break;
         }
@@ -140,9 +159,17 @@ void CodeGenerator::generate_expression(
 
             generate_expression(*expression.right);
 
-            output +=
-                "    mov r10d, eax\n"
-                "    pop rax\n";
+            const bool pointer_comparison =
+                (expression.op == "==" || expression.op == "!=" ||
+                 expression.op == ">" || expression.op == "<" ||
+                 expression.op == ">=" || expression.op == "<=") &&
+                (is_pointer_type(expression_type(*expression.left)) ||
+                 is_pointer_type(expression_type(*expression.right)));
+            output += pointer_comparison
+                ? "    mov r10, rax\n"
+                  "    pop rax\n"
+                : "    mov r10d, eax\n"
+                  "    pop rax\n";
 
             if (expression.op == "+")
             {
@@ -164,20 +191,30 @@ void CodeGenerator::generate_expression(
             }
             else
             {
-                output += "    cmp eax, r10d\n";
+                output += pointer_comparison
+                    ? "    cmp rax, r10\n"
+                    : "    cmp eax, r10d\n";
 
                 if (expression.op == "==")
                     output += "    sete al\n";
                 else if (expression.op == "!=")
                     output += "    setne al\n";
                 else if (expression.op == ">")
-                    output += "    setg al\n";
+                    output += pointer_comparison
+                        ? "    seta al\n"
+                        : "    setg al\n";
                 else if (expression.op == "<")
-                    output += "    setl al\n";
+                    output += pointer_comparison
+                        ? "    setb al\n"
+                        : "    setl al\n";
                 else if (expression.op == ">=")
-                    output += "    setge al\n";
+                    output += pointer_comparison
+                        ? "    setae al\n"
+                        : "    setge al\n";
                 else if (expression.op == "<=")
-                    output += "    setle al\n";
+                    output += pointer_comparison
+                        ? "    setbe al\n"
+                        : "    setle al\n";
                 else
                     throw std::runtime_error(
                         "Unsupported binary operator: " + expression.op
@@ -186,6 +223,37 @@ void CodeGenerator::generate_expression(
                 output += "    movzx eax, al\n";
             }
 
+            break;
+        }
+
+        case Expression::AddressOf:
+        {
+            if (expression.left->type == Expression::Variable)
+            {
+                auto it = variable_offsets.find(expression.left->name);
+                if (it == variable_offsets.end())
+                    throw std::runtime_error(
+                        "Unknown variable: " + expression.left->name
+                    );
+
+                output += "    lea rax, [rbp" +
+                    std::to_string(it->second) + "]\n";
+            }
+            else
+                generate_expression(*expression.left->left);
+            break;
+        }
+
+        case Expression::Dereference:
+        {
+            generate_expression(*expression.left);
+            const std::string type = expression_type(expression);
+            if (is_pointer_type(type))
+                output += "    mov rax, qword [rax]\n";
+            else if (type == "char")
+                output += "    movzx eax, byte [rax]\n";
+            else
+                output += "    mov eax, dword [rax]\n";
             break;
         }
 
@@ -216,7 +284,7 @@ void CodeGenerator::generate_call(const Expression& expr)
 
         generate_expression(argument);
 
-        if (argument.type == Expression::String)
+        if (is_pointer_expression(argument))
         {
             output += "    mov " +
                 std::string(registers[i]) + ", rax\n";
@@ -235,6 +303,60 @@ void CodeGenerator::generate_call(const Expression& expr)
 
     output += "\n";
 }
+
+bool CodeGenerator::is_pointer_expression(
+    const Expression& expression
+) const
+{
+    return is_pointer_type(expression_type(expression));
+}
+
+bool CodeGenerator::is_pointer_type(const std::string& type) const
+{
+    return (!type.empty() && type.back() == '*') ||
+        type == "char[]" || type == "str";
+}
+
+std::string CodeGenerator::expression_type(
+    const Expression& expression
+) const
+{
+    switch (expression.type)
+    {
+        case Expression::Integer:
+            return "int";
+        case Expression::Character:
+            return "char";
+        case Expression::String:
+            return "char[]";
+        case Expression::Variable:
+        {
+            auto type = variable_types.find(expression.name);
+            return type == variable_types.end() ? "" : type->second;
+        }
+        case Expression::Binary:
+            return "int";
+        case Expression::Call:
+        {
+            auto type = function_return_types.find(expression.name);
+            return type == function_return_types.end() ? "" : type->second;
+        }
+        case Expression::AddressOf:
+            return expression_type(*expression.left) + "*";
+        case Expression::Dereference:
+        {
+            const std::string type = expression_type(*expression.left);
+            if (!type.empty() && type.back() == '*')
+                return type.substr(0, type.size() - 1);
+            if (type == "char[]" || type == "str")
+                return "char";
+            return "";
+        }
+    }
+
+    return "";
+}
+
 void CodeGenerator::generate_statement(
     const Statement& statement
 )
@@ -246,16 +368,41 @@ void CodeGenerator::generate_statement(
         {
             generate_expression(*statement.expression);
 
-            auto it = variable_offsets.find(statement.name);
+            if (statement.type == Statement::Assignment &&
+                statement.target->type == Expression::Dereference)
+            {
+                output += "    push rax\n";
+                generate_expression(*statement.target->left);
+                output += "    mov r10, rax\n"
+                          "    pop rax\n";
+                const std::string target_type =
+                    expression_type(*statement.target);
+                if (is_pointer_type(target_type))
+                    output += "    mov qword [r10], rax\n";
+                else if (target_type == "char")
+                    output += "    mov byte [r10], al\n";
+                else
+                    output += "    mov dword [r10], eax\n";
+            }
+            else
+            {
+                const std::string& name = statement.type ==
+                    Statement::VariableDeclaration
+                    ? statement.name
+                    : statement.target->name;
+                auto it = variable_offsets.find(name);
+                if (it == variable_offsets.end())
+                    throw std::runtime_error("Unknown variable: " + name);
 
-            if (it == variable_offsets.end())
-                throw std::runtime_error(
-                    "Unknown variable: " + statement.name
-                );
-
-            output +=
-                "    mov dword [rbp" +
-                std::to_string(it->second) + "], eax\n";
+                if (is_pointer_type(variable_types.at(name)))
+                    output +=
+                        "    mov qword [rbp" +
+                        std::to_string(it->second) + "], rax\n";
+                else
+                    output +=
+                        "    mov dword [rbp" +
+                        std::to_string(it->second) + "], eax\n";
+            }
 
             break;
         }
@@ -357,15 +504,20 @@ void CodeGenerator::generate_statements(
 void CodeGenerator::generate_function(const Function& function)
 {
     variable_offsets.clear();
+    variable_types.clear();
     loop_labels.clear();
     stack_size = 0;
 
     // Allocate stack slots for parameters first.
     for (const auto& parameter : function.parameter_names)
     {
-        stack_size += 4;
+        stack_size += 8;
         variable_offsets[parameter] = -stack_size;
     }
+
+    for (size_t i = 0; i < function.parameter_names.size(); ++i)
+        variable_types[function.parameter_names[i]] =
+            function.parameter_types[i];
 
     // Allocate stack slots for local variables.
     collect_variables(function.body);
@@ -389,6 +541,9 @@ void CodeGenerator::generate_function(const Function& function)
     static const char* parameter_registers[] = {
         "edi", "esi", "edx", "ecx", "r8d", "r9d"
     };
+    static const char* parameter_registers64[] = {
+        "rdi", "rsi", "rdx", "rcx", "r8", "r9"
+    };
 
     // Save incoming parameters to their stack slots.
     for (size_t i = 0; i < function.parameter_names.size(); ++i)
@@ -397,10 +552,16 @@ void CodeGenerator::generate_function(const Function& function)
             function.parameter_names[i]
         );
 
-        output +=
-            "    mov dword [rbp" +
-            std::to_string(offset) + "], " +
-            parameter_registers[i] + "\n";
+        if (is_pointer_type(function.parameter_types[i]))
+            output +=
+                "    mov qword [rbp" +
+                std::to_string(offset) + "], " +
+                parameter_registers64[i] + "\n";
+        else
+            output +=
+                "    mov dword [rbp" +
+                std::to_string(offset) + "], " +
+                parameter_registers[i] + "\n";
     }
 
     generate_statements(function.body);
@@ -415,11 +576,15 @@ std::string CodeGenerator::generate(const Program& program)
 {
 
     external_functions.clear();
+    function_return_types.clear();
 
     for (const auto& external : program.externals)
     {
         external_functions[external.name] = true;
+        function_return_types[external.name] = external.return_type;
     }
+    for (const auto& function : program.functions)
+        function_return_types[function.name] = function.return_type;
     output.clear();
     label_counter = 0;
 

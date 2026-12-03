@@ -18,6 +18,7 @@ private:
     const Token& advance();
     bool match(TokenType type);
     void expect(TokenType type);
+    std::string parse_type();
 
     ExternalFunction parse_external();
     Function parse_function();
