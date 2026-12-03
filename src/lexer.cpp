@@ -257,6 +257,10 @@ std::vector<Token> Lexer::tokenize()
 
         if (source.compare(i, 2, "->") == 0)
             add(TokenType::Arrow, 2);
+        else if (source.compare(i, 2, "++") == 0)
+            add(TokenType::Increment, 2);
+        else if (source.compare(i, 2, "--") == 0)
+            add(TokenType::Decrement, 2);
         else if (source.compare(i, 2, "==") == 0)
             add(TokenType::EqualEqual, 2);
         else if (source.compare(i, 2, "!=") == 0)

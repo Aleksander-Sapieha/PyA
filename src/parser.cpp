@@ -229,6 +229,33 @@ Statement Parser::parse_statement()
         return statement;
     }
 
+    if (current().type == TokenType::Identifier &&
+        position + 1 < tokens.size() &&
+        (tokens[position + 1].type == TokenType::Increment ||
+         tokens[position + 1].type == TokenType::Decrement))
+    {
+        Statement statement;
+        statement.type = Statement::Assignment;
+        statement.target = std::make_unique<Expression>();
+        statement.target->type = Expression::Variable;
+        statement.target->name = advance().value;
+
+        const TokenType operation = advance().type;
+        statement.expression = std::make_unique<Expression>();
+        statement.expression->type = Expression::Binary;
+        statement.expression->op =
+            operation == TokenType::Increment ? "+" : "-";
+        statement.expression->left = std::make_unique<Expression>();
+        statement.expression->left->type = Expression::Variable;
+        statement.expression->left->name = statement.target->name;
+        statement.expression->right = std::make_unique<Expression>();
+        statement.expression->right->type = Expression::Integer;
+        statement.expression->right->value = 1;
+
+        expect(TokenType::Newline);
+        return statement;
+    }
+
     if (current().type == TokenType::Int ||
         current().type == TokenType::Char ||
         current().type == TokenType::Str)

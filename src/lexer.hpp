@@ -35,6 +35,8 @@ enum class TokenType
 
     Plus,
     Minus,
+    Increment,
+    Decrement,
     Star,
     Slash,
     Ampersand,
