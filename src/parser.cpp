@@ -64,6 +64,8 @@ std::string Parser::parse_type()
         else
             type = "char";
     }
+    else if (current().type == TokenType::Identifier)
+        type = advance().value;
     else
         throw std::runtime_error("Unsupported type");
 
@@ -71,6 +73,54 @@ std::string Parser::parse_type()
         type += "*";
 
     return type;
+}
+
+Typedef Parser::parse_typedef()
+{
+    expect(TokenType::Typedef);
+    if (current().type != TokenType::Identifier)
+        throw std::runtime_error("Expected typedef name");
+
+    Typedef definition;
+    definition.name = advance().value;
+    expect(TokenType::Equal);
+    definition.target_type = parse_type();
+    expect(TokenType::Newline);
+    return definition;
+}
+
+StructDefinition Parser::parse_struct()
+{
+    expect(TokenType::Struct);
+    if (current().type != TokenType::Identifier)
+        throw std::runtime_error("Expected struct name");
+
+    StructDefinition definition;
+    definition.name = advance().value;
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    while (current().type != TokenType::Dedent &&
+           current().type != TokenType::End)
+    {
+        if (match(TokenType::Newline))
+            continue;
+        if (current().type != TokenType::Identifier)
+            throw std::runtime_error("Expected struct field name");
+
+        StructField field;
+        field.name = advance().value;
+        expect(TokenType::Colon);
+        field.type = parse_type();
+        expect(TokenType::Newline);
+        definition.fields.push_back(std::move(field));
+    }
+
+    expect(TokenType::Dedent);
+    if (definition.fields.empty())
+        throw std::runtime_error("Struct must contain at least one field");
+    return definition;
 }
 
 Program Parser::parse()
@@ -82,7 +132,15 @@ Program Parser::parse()
         if (match(TokenType::Newline))
             continue;
 
-        if (current().type == TokenType::External)
+        if (current().type == TokenType::Typedef)
+        {
+            program.typedefs.push_back(parse_typedef());
+        }
+        else if (current().type == TokenType::Struct)
+        {
+            program.structs.push_back(parse_struct());
+        }
+        else if (current().type == TokenType::External)
         {
             program.externals.push_back(parse_external());
         }
@@ -196,6 +254,18 @@ std::vector<Statement> Parser::parse_block()
 
 Statement Parser::parse_statement()
 {
+    bool identifier_type_declaration = false;
+    if (current().type == TokenType::Identifier)
+    {
+        size_t lookahead = position + 1;
+        while (lookahead < tokens.size() &&
+               tokens[lookahead].type == TokenType::Star)
+            ++lookahead;
+        identifier_type_declaration =
+            lookahead < tokens.size() &&
+            tokens[lookahead].type == TokenType::Identifier;
+    }
+
     if (current().type == TokenType::If)
         return parse_if();
 
@@ -258,7 +328,8 @@ Statement Parser::parse_statement()
 
     if (current().type == TokenType::Int ||
         current().type == TokenType::Char ||
-        current().type == TokenType::Str)
+        current().type == TokenType::Str ||
+        identifier_type_declaration)
     {
         Statement statement;
         statement.type = Statement::VariableDeclaration;
@@ -269,9 +340,8 @@ Statement Parser::parse_statement()
 
         statement.name = advance().value;
 
-        expect(TokenType::Equal);
-
-        statement.expression = parse_expression();
+        if (match(TokenType::Equal))
+            statement.expression = parse_expression();
 
         expect(TokenType::Newline);
 
@@ -520,6 +590,16 @@ std::unique_ptr<Expression> Parser::parse_postfix()
                 : Expression::PostDecrement;
             postfix->left = std::move(expression);
             expression = std::move(postfix);
+        }
+        else if (match(TokenType::Dot))
+        {
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error("Expected member name after '.'");
+            auto member = std::make_unique<Expression>();
+            member->type = Expression::Member;
+            member->left = std::move(expression);
+            member->name = advance().value;
+            expression = std::move(member);
         }
         else
         {

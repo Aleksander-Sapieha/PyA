@@ -14,6 +14,8 @@ enum class TokenType
     Comma,
 
     Def,
+    Typedef,
+    Struct,
     Int,
     Char,
     Return,
@@ -46,6 +48,7 @@ enum class TokenType
     LeftBracket,
     RightBracket,
     Colon,
+    Dot,
 
     Newline,
     Indent,

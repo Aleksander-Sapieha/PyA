@@ -13,6 +13,7 @@ struct Expression {
         Binary,
         Call,
         Index,
+        Member,
         AddressOf,
         Dereference,
         PostIncrement,
@@ -31,6 +32,24 @@ struct Expression {
     std::unique_ptr<Expression> right;
 
     std::vector<std::unique_ptr<Expression>> arguments;
+};
+
+struct Typedef
+{
+    std::string name;
+    std::string target_type;
+};
+
+struct StructField
+{
+    std::string name;
+    std::string type;
+};
+
+struct StructDefinition
+{
+    std::string name;
+    std::vector<StructField> fields;
 };
 
 struct Statement {
@@ -78,6 +97,8 @@ struct Function {
 };
 
 struct Program {
+    std::vector<Typedef> typedefs;
+    std::vector<StructDefinition> structs;
     std::vector<ExternalFunction> externals;
     std::vector<Function> functions;
 };

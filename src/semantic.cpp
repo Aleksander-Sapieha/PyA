@@ -9,9 +9,73 @@ bool SemanticAnalyzer::analyze(const Program& program)
 {
     error_message.clear();
     externals.clear();
+    typedefs.clear();
+    structs.clear();
     user_functions.clear();
     user_function_parameters.clear();
     variable_types.clear();
+
+    for (const auto& definition : program.structs)
+    {
+        if (structs.count(definition.name) ||
+            typedefs.count(definition.name) ||
+            definition.name == "int" || definition.name == "char" ||
+            definition.name == "str")
+        {
+            error_message = "Duplicate type: " + definition.name;
+            return false;
+        }
+        structs.emplace(definition.name, definition);
+    }
+
+    for (const auto& definition : program.typedefs)
+    {
+        if (typedefs.count(definition.name) ||
+            structs.count(definition.name) ||
+            definition.name == "int" || definition.name == "char" ||
+            definition.name == "str")
+        {
+            error_message = "Duplicate type: " + definition.name;
+            return false;
+        }
+        typedefs.emplace(definition.name, definition.target_type);
+    }
+
+    for (const auto& [name, target] : typedefs)
+    {
+        if (!is_known_type(target) || resolve_type(name).empty())
+        {
+            error_message = "Invalid typedef: " + name;
+            return false;
+        }
+    }
+
+    for (const auto& [name, definition] : structs)
+    {
+        std::unordered_map<std::string, bool> field_names;
+        for (const auto& field : definition.fields)
+        {
+            if (field_names.count(field.name))
+            {
+                error_message =
+                    "Duplicate field " + field.name + " in struct " + name;
+                return false;
+            }
+            field_names[field.name] = true;
+            if (!is_known_type(field.type))
+            {
+                error_message =
+                    "Unknown field type " + field.type + " in struct " + name;
+                return false;
+            }
+            if (is_struct_type(field.type))
+            {
+                error_message =
+                    "Struct fields cannot contain structs by value: " + name;
+                return false;
+            }
+        }
+    }
 
     for (const auto& external : program.externals)
     {
@@ -27,6 +91,19 @@ bool SemanticAnalyzer::analyze(const Program& program)
             error_message =
                 "Invalid parameter declaration in: " + external.name;
             return false;
+        }
+        if (!is_known_type(external.return_type))
+        {
+            error_message = "Unknown return type in: " + external.name;
+            return false;
+        }
+        for (const auto& type : external.parameter_types)
+        {
+            if (!is_known_type(type) || is_struct_type(type))
+            {
+                error_message = "Invalid parameter type in: " + external.name;
+                return false;
+            }
         }
 
         externals.emplace(external.name, external);
@@ -48,6 +125,20 @@ bool SemanticAnalyzer::analyze(const Program& program)
                 "Invalid parameter declaration in: " + function.name;
             return false;
         }
+        if (!is_known_type(function.return_type) ||
+            is_struct_type(function.return_type))
+        {
+            error_message = "Invalid return type in: " + function.name;
+            return false;
+        }
+        for (const auto& type : function.parameter_types)
+        {
+            if (!is_known_type(type) || is_struct_type(type))
+            {
+                error_message = "Invalid parameter type in: " + function.name;
+                return false;
+            }
+        }
 
         if (function.parameter_types.size() > 6)
         {
@@ -56,10 +147,18 @@ bool SemanticAnalyzer::analyze(const Program& program)
             return false;
         }
 
-        user_functions.emplace(function.name, function.return_type);
+        user_functions.emplace(
+            function.name,
+            resolve_type(function.return_type)
+        );
         user_function_parameters.emplace(
             function.name,
-            function.parameter_types
+            [&]() {
+                std::vector<std::string> types;
+                for (const auto& type : function.parameter_types)
+                    types.push_back(resolve_type(type));
+                return types;
+            }()
         );
     }
 
@@ -91,7 +190,7 @@ bool SemanticAnalyzer::analyze_function(const Function& function)
 
         variable_offsets[name] =
             static_cast<int>(variable_offsets.size()) + 1;
-        variable_types[name] = function.parameter_types[i];
+        variable_types[name] = resolve_type(function.parameter_types[i]);
     }
 
     return analyze_statements(function.body, 0);
@@ -116,10 +215,18 @@ bool SemanticAnalyzer::analyze_statements(
                     return false;
                 }
 
-                if (!analyze_expression(*statement.expression))
+                if (!is_known_type(statement.declared_type))
+                {
+                    error_message = "Unknown type: " + statement.declared_type;
+                    return false;
+                }
+
+                if (statement.expression &&
+                    !analyze_expression(*statement.expression))
                     return false;
 
-                if (!types_compatible(
+                if (statement.expression &&
+                    !types_compatible(
                         statement.declared_type,
                         expression_type(*statement.expression)))
                 {
@@ -129,10 +236,25 @@ bool SemanticAnalyzer::analyze_statements(
                         expression_type(*statement.expression);
                     return false;
                 }
+                if (statement.expression &&
+                    is_struct_type(statement.declared_type))
+                {
+                    error_message =
+                        "Struct variables cannot be initialized by value";
+                    return false;
+                }
+                if (!statement.expression &&
+                    !is_struct_type(statement.declared_type))
+                {
+                    error_message =
+                        "Only struct variables may be declared without an initializer";
+                    return false;
+                }
 
                 variable_offsets[statement.name] =
                     static_cast<int>(variable_offsets.size()) + 1;
-                variable_types[statement.name] = statement.declared_type;
+                variable_types[statement.name] =
+                    resolve_type(statement.declared_type);
 
                 break;
             }
@@ -155,7 +277,8 @@ bool SemanticAnalyzer::analyze_statements(
                     }
                 }
                 else if (statement.target->type != Expression::Dereference &&
-                         statement.target->type != Expression::Index)
+                         statement.target->type != Expression::Index &&
+                         statement.target->type != Expression::Member)
                 {
                     error_message = "Invalid assignment target";
                     return false;
@@ -174,6 +297,13 @@ bool SemanticAnalyzer::analyze_statements(
                         "Cannot assign " +
                         expression_type(*statement.expression) +
                         " to " + expression_type(*statement.target);
+                    return false;
+                }
+                if (is_struct_type(expression_type(*statement.target)) ||
+                    is_struct_type(expression_type(*statement.expression)))
+                {
+                    error_message =
+                        "Struct values cannot be copied by value";
                     return false;
                 }
 
@@ -338,7 +468,8 @@ bool SemanticAnalyzer::analyze_expression(
         {
             if (expression.left->type != Expression::Variable &&
                 expression.left->type != Expression::Dereference &&
-                expression.left->type != Expression::Index)
+                expression.left->type != Expression::Index &&
+                expression.left->type != Expression::Member)
             {
                 error_message = "Address-of requires an lvalue";
                 return false;
@@ -380,6 +511,29 @@ bool SemanticAnalyzer::analyze_expression(
                 return false;
             }
             return true;
+        }
+
+        case Expression::Member:
+        {
+            if (!analyze_expression(*expression.left))
+                return false;
+            const std::string type = resolve_type(
+                expression_type(*expression.left)
+            );
+            auto structure = structs.find(type);
+            if (structure == structs.end())
+            {
+                error_message = "Cannot access member of non-struct type " + type;
+                return false;
+            }
+            for (const auto& field : structure->second.fields)
+            {
+                if (field.name == expression.name)
+                    return true;
+            }
+            error_message =
+                "Unknown field " + expression.name + " in struct " + type;
+            return false;
         }
 
         case Expression::Call:
@@ -515,6 +669,22 @@ std::string SemanticAnalyzer::expression_type(
                 return "char";
             return "";
         }
+        case Expression::Member:
+        {
+            const std::string type = resolve_type(
+                expression_type(*expression.left)
+            );
+            auto structure = structs.find(type);
+            if (structure != structs.end())
+            {
+                for (const auto& field : structure->second.fields)
+                {
+                    if (field.name == expression.name)
+                        return resolve_type(field.type);
+                }
+            }
+            return "";
+        }
         case Expression::Call:
         {
             auto external = externals.find(expression.name);
@@ -533,22 +703,71 @@ bool SemanticAnalyzer::types_compatible(
     const std::string& actual
 ) const
 {
-    if (expected == actual)
+    const std::string resolved_expected = resolve_type(expected);
+    const std::string resolved_actual = resolve_type(actual);
+    if (resolved_expected == resolved_actual)
         return true;
 
     const bool expected_char_pointer =
-        expected == "str" || expected == "char[]" || expected == "char*";
+        resolved_expected == "str" || resolved_expected == "char[]" ||
+        resolved_expected == "char*";
     const bool actual_char_pointer =
-        actual == "str" || actual == "char[]" || actual == "char*";
+        resolved_actual == "str" || resolved_actual == "char[]" ||
+        resolved_actual == "char*";
     if (expected_char_pointer && actual_char_pointer)
         return true;
 
-    return (expected == "int" || expected == "char") &&
-        (actual == "int" || actual == "char");
+    return (resolved_expected == "int" || resolved_expected == "char") &&
+        (resolved_actual == "int" || resolved_actual == "char");
 }
 
 bool SemanticAnalyzer::is_pointer_type(const std::string& type) const
 {
-    return (!type.empty() && type.back() == '*') ||
-        type == "char[]" || type == "str";
+    const std::string resolved = resolve_type(type);
+    return (!resolved.empty() && resolved.back() == '*') ||
+        resolved == "char[]" || resolved == "str";
+}
+
+std::string SemanticAnalyzer::resolve_type(const std::string& type) const
+{
+    if (type == "char[]" || type == "str")
+        return type;
+    const size_t pointer_start = type.find_first_of('*');
+    const std::string base = type.substr(0, pointer_start);
+    std::string suffix = pointer_start == std::string::npos
+        ? ""
+        : type.substr(pointer_start);
+    std::string resolved = base;
+    std::unordered_map<std::string, bool> seen;
+    while (typedefs.count(resolved))
+    {
+        if (seen.count(resolved))
+            return "";
+        seen[resolved] = true;
+        const std::string& target = typedefs.at(resolved);
+        const size_t target_pointer = target.find_first_of('*');
+        resolved = target.substr(0, target_pointer);
+        if (target == "char[]" || target == "str")
+            return target + suffix;
+        if (target_pointer != std::string::npos)
+            suffix.insert(0, target.substr(target_pointer));
+    }
+    return resolved + suffix;
+}
+
+bool SemanticAnalyzer::is_known_type(const std::string& type) const
+{
+    if (type == "char[]" || type == "str")
+        return true;
+    const std::string resolved = resolve_type(type);
+    if (resolved.empty())
+        return false;
+    size_t end = resolved.find_first_of('*');
+    const std::string base = resolved.substr(0, end);
+    return base == "int" || base == "char" || structs.count(base) != 0;
+}
+
+bool SemanticAnalyzer::is_struct_type(const std::string& type) const
+{
+    return structs.count(resolve_type(type)) != 0;
 }

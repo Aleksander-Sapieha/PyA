@@ -19,6 +19,8 @@ private:
     bool match(TokenType type);
     void expect(TokenType type);
     std::string parse_type();
+    Typedef parse_typedef();
+    StructDefinition parse_struct();
 
     ExternalFunction parse_external();
     Function parse_function();

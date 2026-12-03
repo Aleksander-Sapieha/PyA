@@ -217,6 +217,10 @@ std::vector<Token> Lexer::tokenize()
 
             if (word == "def")
                 type = TokenType::Def;
+            else if (word == "typedef")
+                type = TokenType::Typedef;
+            else if (word == "struct")
+                type = TokenType::Struct;
             else if (word == "int")
                 type = TokenType::Int;
             else if (word == "char")
@@ -287,6 +291,7 @@ std::vector<Token> Lexer::tokenize()
                 case '[': add(TokenType::LeftBracket, 1); break;
                 case ']': add(TokenType::RightBracket, 1); break;
                 case ':': add(TokenType::Colon, 1); break;
+                case '.': add(TokenType::Dot, 1); break;
                 case ',': add(TokenType::Comma, 1); break;
 
                 default:

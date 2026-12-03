@@ -86,7 +86,12 @@ void CodeGenerator::collect_variables(
                     "Duplicate variable: " + statement.name
                 );
 
-            stack_size += 8;
+            const std::string type = resolve_type(statement.declared_type);
+            auto structure = structs.find(type);
+            const int size = structure == structs.end()
+                ? 8
+                : static_cast<int>(structure->second.fields.size()) * 8;
+            stack_size += size;
             variable_offsets[statement.name] = -stack_size;
             variable_types[statement.name] = statement.declared_type;
         }
@@ -160,7 +165,8 @@ void CodeGenerator::generate_expression(
             if (offset == variable_offsets.end())
                 throw std::runtime_error("Unknown variable: " + name);
 
-            const std::string& type = variable_types.at(name);
+            const std::string type =
+                resolve_type(variable_types.at(name));
             const bool pointer = is_pointer_type(type);
             int increment = 1;
             if (pointer && type != "char[]" && type != "str" &&
@@ -264,21 +270,22 @@ void CodeGenerator::generate_expression(
 
         case Expression::AddressOf:
         {
-            if (expression.left->type == Expression::Variable)
+            if (expression.left->type == Expression::Member)
+                generate_member_address(*expression.left);
+            else if (expression.left->type == Expression::Index)
+                generate_index_address(*expression.left);
+            else if (expression.left->type == Expression::Dereference)
+                generate_expression(*expression.left->left);
+            else
             {
                 auto it = variable_offsets.find(expression.left->name);
                 if (it == variable_offsets.end())
                     throw std::runtime_error(
                         "Unknown variable: " + expression.left->name
                     );
-
                 output += "    lea rax, [rbp" +
                     std::to_string(it->second) + "]\n";
             }
-            else if (expression.left->type == Expression::Index)
-                generate_index_address(*expression.left);
-            else
-                generate_expression(*expression.left->left);
             break;
         }
 
@@ -308,12 +315,76 @@ void CodeGenerator::generate_expression(
             break;
         }
 
+        case Expression::Member:
+        {
+            generate_member_address(expression);
+            const std::string type = expression_type(expression);
+            if (is_pointer_type(type))
+                output += "    mov rax, qword [rax]\n";
+            else if (type == "char")
+                output += "    movzx eax, byte [rax]\n";
+            else
+                output += "    mov eax, dword [rax]\n";
+            break;
+        }
+
         case Expression::Call:
         {
             generate_call(expression);
             break;
         }
     }
+}
+
+void CodeGenerator::generate_member_address(const Expression& expression)
+{
+    const std::string structure_type =
+        resolve_type(expression_type(*expression.left));
+    auto structure = structs.find(structure_type);
+    if (structure == structs.end())
+        throw std::runtime_error("Member access requires a struct");
+
+    int field_offset = 0;
+    bool found = false;
+    for (const auto& field : structure->second.fields)
+    {
+        if (field.name == expression.name)
+        {
+            found = true;
+            break;
+        }
+        field_offset += 8;
+    }
+    if (!found)
+        throw std::runtime_error(
+            "Unknown field " + expression.name + " in struct " +
+            structure_type
+        );
+
+    if (expression.left->type == Expression::Variable)
+    {
+        auto variable = variable_offsets.find(expression.left->name);
+        if (variable == variable_offsets.end())
+            throw std::runtime_error(
+                "Unknown variable: " + expression.left->name
+            );
+        output += "    lea rax, [rbp" +
+            std::to_string(variable->second + field_offset) + "]\n";
+    }
+    else if (expression.left->type == Expression::Member)
+    {
+        generate_member_address(*expression.left);
+        if (field_offset != 0)
+            output += "    add rax, " + std::to_string(field_offset) + "\n";
+    }
+    else if (expression.left->type == Expression::Dereference)
+    {
+        generate_expression(*expression.left->left);
+        if (field_offset != 0)
+            output += "    add rax, " + std::to_string(field_offset) + "\n";
+    }
+    else
+        throw std::runtime_error("Unsupported struct member base");
 }
 
 void CodeGenerator::generate_index_address(const Expression& expression)
@@ -380,8 +451,40 @@ bool CodeGenerator::is_pointer_expression(
 
 bool CodeGenerator::is_pointer_type(const std::string& type) const
 {
-    return (!type.empty() && type.back() == '*') ||
-        type == "char[]" || type == "str";
+    const std::string resolved = resolve_type(type);
+    return (!resolved.empty() && resolved.back() == '*') ||
+        resolved == "char[]" || resolved == "str";
+}
+
+std::string CodeGenerator::resolve_type(const std::string& type) const
+{
+    if (type == "char[]" || type == "str")
+        return type;
+    const size_t pointer_start = type.find_first_of('*');
+    std::string base = type.substr(0, pointer_start);
+    std::string suffix = pointer_start == std::string::npos
+        ? ""
+        : type.substr(pointer_start);
+    std::unordered_map<std::string, bool> seen;
+    while (typedefs.count(base))
+    {
+        if (seen.count(base))
+            return "";
+        seen[base] = true;
+        const std::string& target = typedefs.at(base);
+        const size_t target_pointer = target.find_first_of('*');
+        base = target.substr(0, target_pointer);
+        if (target == "char[]" || target == "str")
+            return target + suffix;
+        if (target_pointer != std::string::npos)
+            suffix.insert(0, target.substr(target_pointer));
+    }
+    return base + suffix;
+}
+
+bool CodeGenerator::is_struct_type(const std::string& type) const
+{
+    return structs.count(resolve_type(type)) != 0;
 }
 
 std::string CodeGenerator::expression_type(
@@ -399,7 +502,24 @@ std::string CodeGenerator::expression_type(
         case Expression::Variable:
         {
             auto type = variable_types.find(expression.name);
-            return type == variable_types.end() ? "" : type->second;
+            return type == variable_types.end()
+                ? ""
+                : resolve_type(type->second);
+        }
+        case Expression::Member:
+        {
+            const std::string structure_type =
+                resolve_type(expression_type(*expression.left));
+            auto structure = structs.find(structure_type);
+            if (structure != structs.end())
+            {
+                for (const auto& field : structure->second.fields)
+                {
+                    if (field.name == expression.name)
+                        return resolve_type(field.type);
+                }
+            }
+            return "";
         }
         case Expression::Binary:
             return "int";
@@ -409,7 +529,9 @@ std::string CodeGenerator::expression_type(
         case Expression::Call:
         {
             auto type = function_return_types.find(expression.name);
-            return type == function_return_types.end() ? "" : type->second;
+            return type == function_return_types.end()
+                ? ""
+                : resolve_type(type->second);
         }
         case Expression::AddressOf:
             return expression_type(*expression.left) + "*";
@@ -445,15 +567,21 @@ void CodeGenerator::generate_statement(
         case Statement::VariableDeclaration:
         case Statement::Assignment:
         {
-            generate_expression(*statement.expression);
+            if (statement.expression)
+                generate_expression(*statement.expression);
+            else
+                break;
 
             if (statement.type == Statement::Assignment &&
                 (statement.target->type == Expression::Dereference ||
-                 statement.target->type == Expression::Index))
+                 statement.target->type == Expression::Index ||
+                 statement.target->type == Expression::Member))
             {
                 output += "    push rax\n";
                 if (statement.target->type == Expression::Index)
                     generate_index_address(*statement.target);
+                else if (statement.target->type == Expression::Member)
+                    generate_member_address(*statement.target);
                 else
                     generate_expression(*statement.target->left);
                 output += "    mov r10, rax\n"
@@ -660,6 +788,13 @@ std::string CodeGenerator::generate(const Program& program)
 
     external_functions.clear();
     function_return_types.clear();
+    typedefs.clear();
+    structs.clear();
+
+    for (const auto& definition : program.typedefs)
+        typedefs[definition.name] = definition.target_type;
+    for (const auto& definition : program.structs)
+        structs[definition.name] = definition;
 
     for (const auto& external : program.externals)
     {

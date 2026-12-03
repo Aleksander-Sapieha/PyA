@@ -18,6 +18,8 @@ private:
     std::string current_function_name;
 
     std::unordered_map<std::string, ExternalFunction> externals;
+    std::unordered_map<std::string, std::string> typedefs;
+    std::unordered_map<std::string, StructDefinition> structs;
     std::unordered_map<std::string, std::string> user_functions;
     std::unordered_map<std::string, int> variable_offsets;
     std::unordered_map<std::string, std::string> variable_types;
@@ -40,4 +42,7 @@ private:
         const std::string& actual
     ) const;
     bool is_pointer_type(const std::string& type) const;
+    std::string resolve_type(const std::string& type) const;
+    bool is_known_type(const std::string& type) const;
+    bool is_struct_type(const std::string& type) const;
 };
