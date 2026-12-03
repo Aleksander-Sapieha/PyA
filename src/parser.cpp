@@ -499,16 +499,32 @@ std::unique_ptr<Expression> Parser::parse_postfix()
 {
     auto expression = parse_primary();
 
-    while (current().type == TokenType::Increment ||
-           current().type == TokenType::Decrement)
+    while (true)
     {
-        const TokenType operation = advance().type;
-        auto postfix = std::make_unique<Expression>();
-        postfix->type = operation == TokenType::Increment
-            ? Expression::PostIncrement
-            : Expression::PostDecrement;
-        postfix->left = std::move(expression);
-        expression = std::move(postfix);
+        if (match(TokenType::LeftBracket))
+        {
+            auto index = std::make_unique<Expression>();
+            index->type = Expression::Index;
+            index->left = std::move(expression);
+            index->right = parse_expression();
+            expect(TokenType::RightBracket);
+            expression = std::move(index);
+        }
+        else if (current().type == TokenType::Increment ||
+                 current().type == TokenType::Decrement)
+        {
+            const TokenType operation = advance().type;
+            auto postfix = std::make_unique<Expression>();
+            postfix->type = operation == TokenType::Increment
+                ? Expression::PostIncrement
+                : Expression::PostDecrement;
+            postfix->left = std::move(expression);
+            expression = std::move(postfix);
+        }
+        else
+        {
+            break;
+        }
     }
 
     return expression;

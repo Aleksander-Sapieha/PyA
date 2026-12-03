@@ -154,7 +154,8 @@ bool SemanticAnalyzer::analyze_statements(
                         return false;
                     }
                 }
-                else if (statement.target->type != Expression::Dereference)
+                else if (statement.target->type != Expression::Dereference &&
+                         statement.target->type != Expression::Index)
                 {
                     error_message = "Invalid assignment target";
                     return false;
@@ -336,7 +337,8 @@ bool SemanticAnalyzer::analyze_expression(
         case Expression::AddressOf:
         {
             if (expression.left->type != Expression::Variable &&
-                expression.left->type != Expression::Dereference)
+                expression.left->type != Expression::Dereference &&
+                expression.left->type != Expression::Index)
             {
                 error_message = "Address-of requires an lvalue";
                 return false;
@@ -354,6 +356,27 @@ bool SemanticAnalyzer::analyze_expression(
                 (type.back() != '*' && type != "char[]" && type != "str"))
             {
                 error_message = "Cannot dereference non-pointer type " + type;
+                return false;
+            }
+            return true;
+        }
+
+        case Expression::Index:
+        {
+            if (!analyze_expression(*expression.left) ||
+                !analyze_expression(*expression.right))
+                return false;
+
+            const std::string base_type = expression_type(*expression.left);
+            const std::string index_type = expression_type(*expression.right);
+            if (!is_pointer_type(base_type))
+            {
+                error_message = "Cannot index non-pointer type " + base_type;
+                return false;
+            }
+            if (index_type != "int" && index_type != "char")
+            {
+                error_message = "Array index must be an integer";
                 return false;
             }
             return true;
@@ -475,6 +498,15 @@ std::string SemanticAnalyzer::expression_type(
         case Expression::AddressOf:
             return expression_type(*expression.left) + "*";
         case Expression::Dereference:
+        {
+            const std::string type = expression_type(*expression.left);
+            if (!type.empty() && type.back() == '*')
+                return type.substr(0, type.size() - 1);
+            if (type == "char[]" || type == "str")
+                return "char";
+            return "";
+        }
+        case Expression::Index:
         {
             const std::string type = expression_type(*expression.left);
             if (!type.empty() && type.back() == '*')

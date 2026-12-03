@@ -12,6 +12,7 @@ struct Expression {
         Variable,
         Binary,
         Call,
+        Index,
         AddressOf,
         Dereference,
         PostIncrement,

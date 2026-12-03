@@ -139,6 +139,10 @@ int main(int argc, char** argv)
             "-o", object_path.string(), assembly_path.string()
         });
 
+        run_command({
+            "rm", assembly_path.string()
+        });
+
         std::cout << "Compilation successful!\n";
         std::cout << "Assembly written to: "
                   << argv[2] << "\n";

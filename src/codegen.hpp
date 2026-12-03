@@ -30,6 +30,7 @@ private:
     void generate_statements(const std::vector<Statement>& statements);
     void generate_statement(const Statement& statement);
     void generate_expression(const Expression& expression);
+    void generate_index_address(const Expression& expression);
     void generate_call(const Expression& expression);
     bool is_pointer_expression(const Expression& expression) const;
     bool is_pointer_type(const std::string& type) const;

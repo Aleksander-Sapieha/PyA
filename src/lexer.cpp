@@ -177,6 +177,7 @@ std::vector<Token> Lexer::tokenize()
             });
             continue;
         }
+        
 
         if (std::isdigit(static_cast<unsigned char>(c)))
         {
@@ -286,6 +287,7 @@ std::vector<Token> Lexer::tokenize()
                 case '[': add(TokenType::LeftBracket, 1); break;
                 case ']': add(TokenType::RightBracket, 1); break;
                 case ':': add(TokenType::Colon, 1); break;
+                case ',': add(TokenType::Comma, 1); break;
 
                 default:
                     throw std::runtime_error(

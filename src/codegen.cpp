@@ -275,6 +275,8 @@ void CodeGenerator::generate_expression(
                 output += "    lea rax, [rbp" +
                     std::to_string(it->second) + "]\n";
             }
+            else if (expression.left->type == Expression::Index)
+                generate_index_address(*expression.left);
             else
                 generate_expression(*expression.left->left);
             break;
@@ -293,12 +295,41 @@ void CodeGenerator::generate_expression(
             break;
         }
 
+        case Expression::Index:
+        {
+            generate_index_address(expression);
+            const std::string type = expression_type(expression);
+            if (is_pointer_type(type))
+                output += "    mov rax, qword [rax]\n";
+            else if (type == "char")
+                output += "    movzx eax, byte [rax]\n";
+            else
+                output += "    mov eax, dword [rax]\n";
+            break;
+        }
+
         case Expression::Call:
         {
             generate_call(expression);
             break;
         }
     }
+}
+
+void CodeGenerator::generate_index_address(const Expression& expression)
+{
+    generate_expression(*expression.left);
+    output += "    push rax\n";
+    generate_expression(*expression.right);
+    output += "    movsxd r10, eax\n"
+              "    pop rax\n";
+
+    const std::string type = expression_type(expression);
+    const int element_size = is_pointer_type(type)
+        ? 8
+        : type == "char" ? 1 : 4;
+    output += "    lea rax, [rax+r10*" +
+        std::to_string(element_size) + "]\n";
 }
 
 void CodeGenerator::generate_call(const Expression& expr)
@@ -391,6 +422,15 @@ std::string CodeGenerator::expression_type(
                 return "char";
             return "";
         }
+        case Expression::Index:
+        {
+            const std::string type = expression_type(*expression.left);
+            if (!type.empty() && type.back() == '*')
+                return type.substr(0, type.size() - 1);
+            if (type == "char[]" || type == "str")
+                return "char";
+            return "";
+        }
     }
 
     return "";
@@ -408,10 +448,14 @@ void CodeGenerator::generate_statement(
             generate_expression(*statement.expression);
 
             if (statement.type == Statement::Assignment &&
-                statement.target->type == Expression::Dereference)
+                (statement.target->type == Expression::Dereference ||
+                 statement.target->type == Expression::Index))
             {
                 output += "    push rax\n";
-                generate_expression(*statement.target->left);
+                if (statement.target->type == Expression::Index)
+                    generate_index_address(*statement.target);
+                else
+                    generate_expression(*statement.target->left);
                 output += "    mov r10, rax\n"
                           "    pop rax\n";
                 const std::string target_type =
