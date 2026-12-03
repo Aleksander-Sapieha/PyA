@@ -265,6 +265,46 @@ void CodeGenerator::generate_expression(
 
             generate_expression(*expression.right);
 
+            const auto is_string_type = [this](const std::string& type) {
+                const std::string resolved = resolve_type(type);
+                return resolved == "char[]" || resolved == "str" ||
+                    resolved == "char*";
+            };
+            const bool string_comparison =
+                (expression.op == "==" || expression.op == "!=") &&
+                is_string_type(expression_type(*expression.left)) &&
+                is_string_type(expression_type(*expression.right));
+
+            if (string_comparison)
+            {
+                const std::string compare_label = next_label();
+                const std::string equal_label = next_label();
+                const std::string not_equal_label = next_label();
+                const std::string done_label = next_label();
+                const bool equality = expression.op == "==";
+
+                output +=
+                    "    mov r10, rax\n"
+                    "    pop rax\n" +
+                    compare_label + ":\n"
+                    "    movzx ecx, byte [rax]\n"
+                    "    movzx edx, byte [r10]\n"
+                    "    cmp ecx, edx\n"
+                    "    jne " + not_equal_label + "\n"
+                    "    test ecx, ecx\n"
+                    "    je " + equal_label + "\n"
+                    "    inc rax\n"
+                    "    inc r10\n"
+                    "    jmp " + compare_label + "\n" +
+                    not_equal_label + ":\n"
+                    "    mov eax, " + (equality ? "0\n" : "1\n") +
+                    "    jmp " + done_label + "\n" +
+                    equal_label + ":\n"
+                    "    mov eax, " + (equality ? "1\n" : "0\n") +
+                    done_label + ":\n";
+                break;
+            }
+
             const bool pointer_comparison =
                 (expression.op == "==" || expression.op == "!=" ||
                  expression.op == ">" || expression.op == "<" ||
