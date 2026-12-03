@@ -13,7 +13,9 @@ struct Expression {
         Binary,
         Call,
         AddressOf,
-        Dereference
+        Dereference,
+        PostIncrement,
+        PostDecrement
     };
 
     Type type;

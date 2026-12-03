@@ -495,6 +495,25 @@ std::unique_ptr<Expression> Parser::parse_primary()
     );
 }
 
+std::unique_ptr<Expression> Parser::parse_postfix()
+{
+    auto expression = parse_primary();
+
+    while (current().type == TokenType::Increment ||
+           current().type == TokenType::Decrement)
+    {
+        const TokenType operation = advance().type;
+        auto postfix = std::make_unique<Expression>();
+        postfix->type = operation == TokenType::Increment
+            ? Expression::PostIncrement
+            : Expression::PostDecrement;
+        postfix->left = std::move(expression);
+        expression = std::move(postfix);
+    }
+
+    return expression;
+}
+
 std::unique_ptr<Expression> Parser::parse_unary()
 {
     if (current().type == TokenType::Star ||
@@ -526,7 +545,7 @@ std::unique_ptr<Expression> Parser::parse_unary()
         return expression;
     }
 
-    return parse_primary();
+    return parse_postfix();
 }
 
 std::unique_ptr<Expression> Parser::parse_call()

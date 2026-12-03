@@ -152,6 +152,42 @@ void CodeGenerator::generate_expression(
             break;
         }
 
+        case Expression::PostIncrement:
+        case Expression::PostDecrement:
+        {
+            const std::string& name = expression.left->name;
+            auto offset = variable_offsets.find(name);
+            if (offset == variable_offsets.end())
+                throw std::runtime_error("Unknown variable: " + name);
+
+            const std::string& type = variable_types.at(name);
+            const bool pointer = is_pointer_type(type);
+            int increment = 1;
+            if (pointer && type != "char[]" && type != "str" &&
+                type != "char*")
+            {
+                const std::string pointee_type =
+                    type.substr(0, type.size() - 1);
+                increment = is_pointer_type(pointee_type)
+                    ? 8
+                    : pointee_type == "char" ? 1 : 4;
+            }
+
+            const std::string size = pointer ? "qword" : "dword";
+            const std::string accumulator = pointer ? "rax" : "eax";
+            output +=
+                "    mov " + accumulator + ", " + size +
+                " [rbp" + std::to_string(offset->second) + "]\n";
+            output +=
+                "    " +
+                std::string(expression.type == Expression::PostIncrement
+                    ? "add "
+                    : "sub ") +
+                size + " [rbp" + std::to_string(offset->second) + "], " +
+                std::to_string(increment) + "\n";
+            break;
+        }
+
         case Expression::Binary:
         {
             generate_expression(*expression.left);
@@ -336,6 +372,9 @@ std::string CodeGenerator::expression_type(
         }
         case Expression::Binary:
             return "int";
+        case Expression::PostIncrement:
+        case Expression::PostDecrement:
+            return expression_type(*expression.left);
         case Expression::Call:
         {
             auto type = function_return_types.find(expression.name);

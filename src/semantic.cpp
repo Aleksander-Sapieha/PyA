@@ -261,6 +261,30 @@ bool SemanticAnalyzer::analyze_expression(
         case Expression::String:
             return true;
 
+        case Expression::PostIncrement:
+        case Expression::PostDecrement:
+        {
+            if (expression.left->type != Expression::Variable)
+            {
+                error_message = "Postfix operator requires a variable";
+                return false;
+            }
+
+            if (!analyze_expression(*expression.left))
+                return false;
+
+            const std::string type = expression_type(*expression.left);
+            if (type != "int" && type != "char" &&
+                !is_pointer_type(type))
+            {
+                error_message =
+                    "Postfix operator requires an integer or pointer";
+                return false;
+            }
+
+            return true;
+        }
+
         case Expression::Variable:
         {
             if (!variable_offsets.count(expression.name))
@@ -445,6 +469,9 @@ std::string SemanticAnalyzer::expression_type(
         }
         case Expression::Binary:
             return "int";
+        case Expression::PostIncrement:
+        case Expression::PostDecrement:
+            return expression_type(*expression.left);
         case Expression::AddressOf:
             return expression_type(*expression.left) + "*";
         case Expression::Dereference:

@@ -29,6 +29,7 @@ private:
 
     std::unique_ptr<Expression> parse_expression();
     std::unique_ptr<Expression> parse_comparison();
+    std::unique_ptr<Expression> parse_postfix();
     std::unique_ptr<Expression> parse_primary();
     std::unique_ptr<Expression> parse_call();
     std::unique_ptr<Expression> parse_additive();
