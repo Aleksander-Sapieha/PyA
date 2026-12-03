@@ -24,6 +24,8 @@ enum class TokenType
     While,
     Break,
     Continue,
+    Asm,
+    AssemblyText,
 
     Arrow,
 

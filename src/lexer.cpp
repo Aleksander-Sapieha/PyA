@@ -18,9 +18,110 @@ std::vector<Token> Lexer::tokenize()
     size_t i = 0;
     int line = 1;
     bool line_start = true;
+    bool assembly_header = false;
+    bool assembly_block_pending = false;
 
     while (i < source.size())
     {
+        if (line_start && assembly_block_pending)
+        {
+            assembly_block_pending = false;
+            const int assembly_line = line;
+            int assembly_indent = 0;
+            bool captured = false;
+            std::string assembly;
+
+            while (i < source.size())
+            {
+                const size_t line_start_index = i;
+                int spaces = 0;
+                while (i < source.size() &&
+                       (source[i] == ' ' || source[i] == '\t'))
+                {
+                    spaces += source[i] == '\t' ? 4 : 1;
+                    ++i;
+                }
+
+                const size_t content_start = i;
+                size_t line_end = i;
+                while (line_end < source.size() &&
+                       source[line_end] != '\n')
+                    ++line_end;
+                size_t content_end = line_end;
+                if (content_end > content_start &&
+                    source[content_end - 1] == '\r')
+                    --content_end;
+                const bool blank = content_start == content_end;
+
+                if (!blank && !captured)
+                {
+                    if (spaces <= indentation.back())
+                        throw std::runtime_error(
+                            "Assembly block must be indented at line " +
+                            std::to_string(line)
+                        );
+
+                    assembly_indent = spaces;
+                    captured = true;
+                    tokens.push_back({TokenType::Indent, "", line});
+                }
+                else if (!blank && spaces < assembly_indent)
+                {
+                    i = line_start_index;
+                    break;
+                }
+
+                if (captured)
+                {
+                    if (blank)
+                    {
+                        assembly += '\n';
+                    }
+                    else
+                    {
+                        size_t assembly_start = line_start_index;
+                        int removed_spaces = 0;
+                        while (assembly_start < content_start &&
+                               removed_spaces < assembly_indent)
+                        {
+                            removed_spaces +=
+                                source[assembly_start] == '\t' ? 4 : 1;
+                            ++assembly_start;
+                        }
+
+                        assembly.append(
+                            source,
+                            assembly_start,
+                            content_end - assembly_start
+                        );
+                        assembly += '\n';
+                    }
+                }
+
+                i = line_end;
+                if (i < source.size())
+                {
+                    ++i;
+                    ++line;
+                }
+            }
+
+            if (!captured)
+                throw std::runtime_error(
+                    "Assembly block must contain an indented line at line " +
+                    std::to_string(assembly_line)
+                );
+
+            tokens.push_back({
+                TokenType::AssemblyText,
+                std::move(assembly),
+                assembly_line
+            });
+            tokens.push_back({TokenType::Dedent, "", line});
+            line_start = true;
+            continue;
+        }
+
         if (line_start)
         {
             int spaces = 0;
@@ -85,6 +186,11 @@ std::vector<Token> Lexer::tokenize()
         if (c == '\n')
         {
             tokens.push_back({TokenType::Newline, "\\n", line});
+            if (assembly_header)
+            {
+                assembly_block_pending = true;
+                assembly_header = false;
+            }
             ++line;
             ++i;
             line_start = true;
@@ -241,6 +347,19 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Break;
             else if (word == "continue")
                 type = TokenType::Continue;
+            else if (word == "asm")
+            {
+                type = TokenType::Asm;
+
+                size_t lookahead = i;
+                while (lookahead < source.size() &&
+                       (source[lookahead] == ' ' ||
+                        source[lookahead] == '\t' ||
+                        source[lookahead] == '\r'))
+                    ++lookahead;
+                assembly_header =
+                    lookahead < source.size() && source[lookahead] == ':';
+            }
 
             tokens.push_back({type, word, line});
             continue;

@@ -62,6 +62,7 @@ struct Statement {
         While,
         Break,
         Continue,
+        Assembly,
     };
 
     Type type;
@@ -69,6 +70,7 @@ struct Statement {
     std::string name;
     std::string op;
     std::string declared_type;
+    std::string assembly;
 
     std::unique_ptr<Expression> expression;
     std::unique_ptr<Expression> condition;

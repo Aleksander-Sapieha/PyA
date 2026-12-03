@@ -26,6 +26,7 @@ private:
     Function parse_function();
     std::vector<Statement> parse_block();
     Statement parse_statement();
+    Statement parse_assembly();
     Statement parse_if();
     Statement parse_while();
 

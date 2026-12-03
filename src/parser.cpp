@@ -254,6 +254,9 @@ std::vector<Statement> Parser::parse_block()
 
 Statement Parser::parse_statement()
 {
+    if (current().type == TokenType::Asm)
+        return parse_assembly();
+
     bool identifier_type_declaration = false;
     if (current().type == TokenType::Identifier)
     {
@@ -374,6 +377,27 @@ Statement Parser::parse_statement()
     }
 
     expect(TokenType::Newline);
+    return statement;
+}
+
+Statement Parser::parse_assembly()
+{
+    Statement statement;
+    statement.type = Statement::Assembly;
+
+    expect(TokenType::Asm);
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    if (current().type != TokenType::AssemblyText)
+        throw std::runtime_error(
+            "Expected assembly block at line " +
+            std::to_string(current().line)
+        );
+
+    statement.assembly = advance().value;
+    expect(TokenType::Dedent);
     return statement;
 }
 

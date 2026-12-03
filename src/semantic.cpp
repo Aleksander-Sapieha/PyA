@@ -1,5 +1,8 @@
 #include "semantic.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 const std::string& SemanticAnalyzer::error() const
 {
     return error_message;
@@ -373,6 +376,58 @@ bool SemanticAnalyzer::analyze_statements(
                     return false;
                 }
 
+                break;
+            }
+
+            case Statement::Assembly:
+            {
+                size_t position = 0;
+                while ((position = statement.assembly.find("$(", position)) !=
+                       std::string::npos)
+                {
+                    const size_t end =
+                        statement.assembly.find(')', position + 2);
+                    if (end == std::string::npos)
+                    {
+                        error_message =
+                            "Unterminated assembly variable reference";
+                        return false;
+                    }
+
+                    const std::string name = statement.assembly.substr(
+                        position + 2,
+                        end - position - 2
+                    );
+                    const bool valid_name =
+                        !name.empty() &&
+                        (std::isalpha(
+                             static_cast<unsigned char>(name.front())
+                         ) || name.front() == '_') &&
+                        std::all_of(
+                            name.begin() + 1,
+                            name.end(),
+                            [](unsigned char character)
+                            {
+                                return std::isalnum(character) ||
+                                       character == '_';
+                            }
+                        );
+
+                    if (!valid_name)
+                    {
+                        error_message =
+                            "Invalid assembly variable reference";
+                        return false;
+                    }
+                    if (!variable_offsets.count(name))
+                    {
+                        error_message =
+                            "Unknown variable in assembly: " + name;
+                        return false;
+                    }
+
+                    position = end + 1;
+                }
                 break;
             }
         }

@@ -8,6 +8,45 @@ std::string CodeGenerator::next_label()
     return ".L" + std::to_string(label_counter++);
 }
 
+std::string CodeGenerator::substitute_assembly_variables(
+    const std::string& assembly
+) const
+{
+    std::string result;
+    size_t position = 0;
+
+    while (true)
+    {
+        const size_t reference = assembly.find("$(", position);
+        if (reference == std::string::npos)
+        {
+            result.append(assembly, position, std::string::npos);
+            break;
+        }
+
+        result.append(assembly, position, reference - position);
+        const size_t end = assembly.find(')', reference + 2);
+        if (end == std::string::npos)
+            throw std::runtime_error(
+                "Unterminated assembly variable reference"
+            );
+
+        const std::string name =
+            assembly.substr(reference + 2, end - reference - 2);
+        const auto variable = variable_offsets.find(name);
+        if (variable == variable_offsets.end())
+            throw std::runtime_error(
+                "Unknown variable in assembly: " + name
+            );
+
+        result +=
+            "[rbp" + std::to_string(variable->second) + "]";
+        position = end + 1;
+    }
+
+    return result;
+}
+
 std::string CodeGenerator::get_string_label(
     const std::string& value
 )
@@ -632,6 +671,12 @@ void CodeGenerator::generate_statement(
         case Statement::ExpressionStatement:
         {
             generate_expression(*statement.expression);
+            break;
+        }
+
+        case Statement::Assembly:
+        {
+            output += substitute_assembly_variables(statement.assembly);
             break;
         }
 
