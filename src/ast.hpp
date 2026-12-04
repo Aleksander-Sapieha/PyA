@@ -111,6 +111,7 @@ struct NamespaceDefinition
 };
 
 struct Program {
+    std::vector<std::string> imports;
     std::vector<Typedef> typedefs;
     std::vector<StructDefinition> structs;
     std::vector<StructDefinition> classes;

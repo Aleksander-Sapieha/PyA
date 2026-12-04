@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
+#include <set>
 #include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -15,6 +17,78 @@
 #include "parser.hpp"
 #include "semantic.hpp"
 #include "codegen.hpp"
+
+static void append_program(Program& destination, Program source)
+{
+    auto append = [](auto& target, auto& values)
+    {
+        target.insert(
+            target.end(),
+            std::make_move_iterator(values.begin()),
+            std::make_move_iterator(values.end())
+        );
+    };
+
+    append(destination.typedefs, source.typedefs);
+    append(destination.structs, source.structs);
+    append(destination.classes, source.classes);
+    append(destination.externals, source.externals);
+    append(destination.functions, source.functions);
+    append(destination.namespaces, source.namespaces);
+}
+
+static Program load_program(
+    const std::filesystem::path& input_path,
+    std::set<std::filesystem::path>& loaded,
+    std::set<std::filesystem::path>& loading
+)
+{
+    std::filesystem::path path =
+        std::filesystem::weakly_canonical(input_path);
+    if (path.extension().empty())
+        path += ".pya";
+    path = std::filesystem::weakly_canonical(path);
+
+    if (loaded.count(path))
+        return {};
+    if (loading.count(path))
+        throw std::runtime_error(
+            "Circular import involving: " + path.string()
+        );
+
+    std::ifstream input(path);
+    if (!input)
+        throw std::runtime_error(
+            "Cannot open input file: " + path.string()
+        );
+
+    std::stringstream buffer;
+    buffer << input.rdbuf();
+    Lexer lexer(buffer.str());
+    std::vector<Token> tokens = lexer.tokenize();
+    Parser parser(tokens);
+    Program program = parser.parse();
+
+    loading.insert(path);
+    Program result;
+    for (const auto& imported_path : program.imports)
+    {
+        std::filesystem::path resolved_path(imported_path);
+        if (resolved_path.extension().empty())
+            resolved_path += ".pya";
+        if (resolved_path.is_relative())
+            resolved_path = path.parent_path() / resolved_path;
+        append_program(
+            result,
+            load_program(resolved_path, loaded, loading)
+        );
+    }
+    append_program(result, std::move(program));
+
+    loading.erase(path);
+    loaded.insert(path);
+    return result;
+}
 
 static void run_command(const std::vector<std::string>& arguments)
 {
@@ -76,27 +150,9 @@ int main(int argc, char** argv)
 
     try
     {
-        // Read source
-        std::ifstream input(argv[1]);
-
-        if (!input)
-        {
-            std::cerr << "Error: Cannot open input file.\n";
-            return 1;
-        }
-
-        std::stringstream buffer;
-        buffer << input.rdbuf();
-
-        std::string source = buffer.str();
-
-        // Lexical analysis
-        Lexer lexer(source);
-        std::vector<Token> tokens = lexer.tokenize();
-
-        // Parsing
-        Parser parser(tokens);
-        Program program = parser.parse();
+        std::set<std::filesystem::path> loaded;
+        std::set<std::filesystem::path> loading;
+        Program program = load_program(argv[1], loaded, loading);
 
         // Semantic analysis
         SemanticAnalyzer semantic;

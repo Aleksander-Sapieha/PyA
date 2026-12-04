@@ -14,6 +14,7 @@ enum class TokenType
     Comma,
 
     Def,
+    Import,
     Typedef,
     Struct,
     Class,

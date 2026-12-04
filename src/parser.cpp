@@ -46,6 +46,38 @@ void Parser::expect(TokenType type)
     advance();
 }
 
+std::string Parser::parse_import()
+{
+    expect(TokenType::Import);
+
+    std::string path;
+    if (current().type == TokenType::String)
+    {
+        path = advance().value;
+    }
+    else if (current().type == TokenType::Identifier)
+    {
+        path = advance().value;
+        while (match(TokenType::Dot))
+        {
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error(
+                    "Expected module name after '.'"
+                );
+            path += "." + advance().value;
+        }
+    }
+    else
+    {
+        throw std::runtime_error(
+            "Expected a file path or module name after import"
+        );
+    }
+
+    expect(TokenType::Newline);
+    return path;
+}
+
 std::string Parser::parse_type()
 {
     std::string type;
@@ -229,7 +261,11 @@ Program Parser::parse()
         if (match(TokenType::Newline))
             continue;
 
-        if (current().type == TokenType::Typedef)
+        if (current().type == TokenType::Import)
+        {
+            program.imports.push_back(parse_import());
+        }
+        else if (current().type == TokenType::Typedef)
         {
             program.typedefs.push_back(parse_typedef());
         }

@@ -423,6 +423,8 @@ std::vector<Token> Lexer::tokenize()
 
             if (word == "def")
                 type = TokenType::Def;
+            else if (word == "import")
+                type = TokenType::Import;
             else if (word == "typedef")
                 type = TokenType::Typedef;
             else if (word == "struct")
