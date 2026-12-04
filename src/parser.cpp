@@ -65,7 +65,17 @@ std::string Parser::parse_type()
             type = "char";
     }
     else if (current().type == TokenType::Identifier)
+    {
         type = advance().value;
+        while (match(TokenType::Dot))
+        {
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error(
+                    "Expected type name after '.'"
+                );
+            type += "." + advance().value;
+        }
+    }
     else
         throw std::runtime_error("Unsupported type");
 
@@ -167,6 +177,49 @@ StructDefinition Parser::parse_class()
     return definition;
 }
 
+NamespaceDefinition Parser::parse_namespace()
+{
+    expect(TokenType::Namespace);
+    if (current().type != TokenType::Identifier)
+        throw std::runtime_error("Expected namespace name");
+
+    NamespaceDefinition definition;
+    definition.name = advance().value;
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    while (current().type != TokenType::Dedent &&
+           current().type != TokenType::End)
+    {
+        if (match(TokenType::Newline))
+            continue;
+        if (match(TokenType::Pass))
+        {
+            expect(TokenType::Newline);
+            continue;
+        }
+        if (current().type == TokenType::Typedef)
+            definition.typedefs.push_back(parse_typedef());
+        else if (current().type == TokenType::Struct)
+            definition.structs.push_back(parse_struct());
+        else if (current().type == TokenType::Class)
+            definition.classes.push_back(parse_class());
+        else if (current().type == TokenType::External)
+            definition.externals.push_back(parse_external());
+        else if (current().type == TokenType::Def)
+            definition.functions.push_back(parse_function());
+        else
+            throw std::runtime_error(
+                "Expected typedef, struct, class, external, or function "
+                "in namespace " + definition.name
+            );
+    }
+
+    expect(TokenType::Dedent);
+    return definition;
+}
+
 Program Parser::parse()
 {
     Program program;
@@ -187,6 +240,10 @@ Program Parser::parse()
         else if (current().type == TokenType::Class)
         {
             program.classes.push_back(parse_class());
+        }
+        else if (current().type == TokenType::Namespace)
+        {
+            program.namespaces.push_back(parse_namespace());
         }
         else if (current().type == TokenType::External)
         {
@@ -311,8 +368,13 @@ Statement Parser::parse_statement()
     if (current().type == TokenType::Identifier)
     {
         size_t lookahead = position + 1;
+        while (lookahead + 1 < tokens.size() &&
+               tokens[lookahead].type == TokenType::Dot &&
+               tokens[lookahead + 1].type == TokenType::Identifier)
+            lookahead += 2;
         while (lookahead < tokens.size() &&
-               tokens[lookahead].type == TokenType::Star)
+               (tokens[lookahead].type == TokenType::Star ||
+                tokens[lookahead].type == TokenType::Power))
             ++lookahead;
         identifier_type_declaration =
             lookahead < tokens.size() &&
@@ -645,8 +707,13 @@ std::unique_ptr<Expression> Parser::parse_primary()
 
     if (current().type == TokenType::Identifier)
     {
-        if (position + 1 < tokens.size() &&
-            tokens[position + 1].type == TokenType::LeftParen)
+        size_t lookahead = position + 1;
+        while (lookahead + 1 < tokens.size() &&
+               tokens[lookahead].type == TokenType::Dot &&
+               tokens[lookahead + 1].type == TokenType::Identifier)
+            lookahead += 2;
+        if (lookahead < tokens.size() &&
+            tokens[lookahead].type == TokenType::LeftParen)
         {
             return parse_call();
         }
@@ -763,6 +830,14 @@ std::unique_ptr<Expression> Parser::parse_call()
 
     expression->type = Expression::Call;
     expression->name = advance().value;
+    while (match(TokenType::Dot))
+    {
+        if (current().type != TokenType::Identifier)
+            throw std::runtime_error(
+                "Expected function name after '.'"
+            );
+        expression->name += "." + advance().value;
+    }
 
     expect(TokenType::LeftParen);
 

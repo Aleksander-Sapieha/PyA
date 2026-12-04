@@ -17,6 +17,7 @@ enum class TokenType
     Typedef,
     Struct,
     Class,
+    Namespace,
     Int,
     Char,
     Return,

@@ -429,6 +429,8 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Struct;
             else if (word == "class")
                 type = TokenType::Class;
+            else if (word == "namespace")
+                type = TokenType::Namespace;
             else if (word == "pass")
                 type = TokenType::Pass;
             else if (word == "int")

@@ -27,12 +27,16 @@ private:
     std::unordered_map<std::string, std::string> variable_types;
     std::unordered_map<std::string, std::string> string_labels;
     std::unordered_map<std::string, bool> external_functions;
+    std::unordered_map<std::string, std::string> external_symbols;
     std::unordered_map<std::string, std::string> function_return_types;
     std::unordered_map<std::string, std::string> typedefs;
     std::unordered_map<std::string, StructDefinition> structs;
     std::vector<std::pair<std::string, std::string>> loop_labels;
 
-    void generate_function(const Function& function);
+    void generate_function(
+        const Function& function,
+        const std::string& name
+    );
     void generate_statements(const std::vector<Statement>& statements);
     void generate_statement(const Statement& statement);
     void generate_expression(const Expression& expression);
@@ -58,4 +62,5 @@ private:
 
     std::string next_label();
     std::string get_string_label(const std::string& value);
+    std::string function_symbol(const std::string& name) const;
 };

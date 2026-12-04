@@ -100,10 +100,21 @@ struct Function {
     std::vector<Statement> body;
 };
 
+struct NamespaceDefinition
+{
+    std::string name;
+    std::vector<Typedef> typedefs;
+    std::vector<StructDefinition> structs;
+    std::vector<StructDefinition> classes;
+    std::vector<ExternalFunction> externals;
+    std::vector<Function> functions;
+};
+
 struct Program {
     std::vector<Typedef> typedefs;
     std::vector<StructDefinition> structs;
     std::vector<StructDefinition> classes;
     std::vector<ExternalFunction> externals;
     std::vector<Function> functions;
+    std::vector<NamespaceDefinition> namespaces;
 };

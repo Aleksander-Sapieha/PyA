@@ -22,6 +22,7 @@ private:
     Typedef parse_typedef();
     StructDefinition parse_struct();
     StructDefinition parse_class();
+    NamespaceDefinition parse_namespace();
 
     ExternalFunction parse_external();
     Function parse_function();

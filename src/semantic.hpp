@@ -26,7 +26,7 @@ private:
     std::unordered_map<std::string, std::vector<std::string>>
     user_function_parameters;
 
-    bool analyze_function(const Function& function);
+    bool analyze_function(const Function& function, const std::string& name);
 
     bool analyze_statements(
         const std::vector<Statement>& statements,

@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include <sstream>
+#include <unordered_set>
 
 std::string CodeGenerator::next_label()
 {
@@ -70,6 +71,28 @@ std::string CodeGenerator::get_string_label(
     return label;
 }
 
+std::string CodeGenerator::function_symbol(const std::string& name) const
+{
+    if (name.find('.') == std::string::npos)
+        return name;
+
+    std::string symbol = "__pya_ns";
+    size_t start = 0;
+    while (start <= name.size())
+    {
+        const size_t end = name.find('.', start);
+        const std::string part = name.substr(
+            start,
+            end == std::string::npos ? std::string::npos : end - start
+        );
+        symbol += "_" + std::to_string(part.size()) + "_" + part;
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return symbol;
+}
+
 void CodeGenerator::collect_string_expression(
     const Expression& expression
 )
@@ -116,6 +139,9 @@ void CodeGenerator::collect_strings(const Program& program)
 
     for (const auto& function : program.functions)
         collect_string_statements(function.body);
+    for (const auto& name_space : program.namespaces)
+        for (const auto& function : name_space.functions)
+            collect_string_statements(function.body);
 }
 
 void CodeGenerator::collect_inline_c_statements(
@@ -567,7 +593,11 @@ void CodeGenerator::generate_call(const Expression& expr)
         }
     }
 
-    output += "    call " + expr.name;
+    const auto external = external_symbols.find(expr.name);
+    output += "    call " +
+        (external == external_symbols.end()
+            ? function_symbol(expr.name)
+            : external->second);
 
     if (external_functions.count(expr.name))
         output += " wrt ..plt";
@@ -860,7 +890,10 @@ void CodeGenerator::generate_statements(
         generate_statement(statement);
 }
 
-void CodeGenerator::generate_function(const Function& function)
+void CodeGenerator::generate_function(
+    const Function& function,
+    const std::string& name
+)
 {
     variable_offsets.clear();
     variable_types.clear();
@@ -884,9 +917,10 @@ void CodeGenerator::generate_function(const Function& function)
     int aligned_stack_size =
         ((stack_size + 15) / 16) * 16;
 
+    const std::string symbol = function_symbol(name);
     output +=
-        "global " + function.name + "\n"
-        + function.name + ":\n"
+        "global " + symbol + "\n"
+        + symbol + ":\n"
         "    push rbp\n"
         "    mov rbp, rsp\n";
 
@@ -935,6 +969,7 @@ std::string CodeGenerator::generate(const Program& program)
 {
 
     external_functions.clear();
+    external_symbols.clear();
     function_return_types.clear();
     typedefs.clear();
     structs.clear();
@@ -945,14 +980,46 @@ std::string CodeGenerator::generate(const Program& program)
         structs[definition.name] = definition;
     for (const auto& definition : program.classes)
         structs[definition.name] = definition;
+    for (const auto& name_space : program.namespaces)
+    {
+        for (const auto& definition : name_space.typedefs)
+            typedefs[name_space.name + "." + definition.name] =
+                definition.target_type;
+        for (const auto& definition : name_space.structs)
+        {
+            StructDefinition scoped = definition;
+            scoped.name = name_space.name + "." + definition.name;
+            structs[scoped.name] = std::move(scoped);
+        }
+        for (const auto& definition : name_space.classes)
+        {
+            StructDefinition scoped = definition;
+            scoped.name = name_space.name + "." + definition.name;
+            structs[scoped.name] = std::move(scoped);
+        }
+    }
 
     for (const auto& external : program.externals)
     {
         external_functions[external.name] = true;
+        external_symbols[external.name] = external.name;
         function_return_types[external.name] = external.return_type;
     }
     for (const auto& function : program.functions)
         function_return_types[function.name] = function.return_type;
+    for (const auto& name_space : program.namespaces)
+    {
+        for (const auto& external : name_space.externals)
+        {
+            const std::string name = name_space.name + "." + external.name;
+            external_functions[name] = true;
+            external_symbols[name] = external.name;
+            function_return_types[name] = external.return_type;
+        }
+        for (const auto& function : name_space.functions)
+            function_return_types[name_space.name + "." + function.name] =
+                function.return_type;
+    }
     output.clear();
     label_counter = 0;
     c_counter = 0;
@@ -964,13 +1031,20 @@ std::string CodeGenerator::generate(const Program& program)
     c_counter = 0;
     for (const auto& function : program.functions)
         collect_inline_c_statements(function.body);
+    for (const auto& name_space : program.namespaces)
+        for (const auto& function : name_space.functions)
+            collect_inline_c_statements(function.body);
     c_counter = 0;
 
     // External symbols.
+    std::unordered_set<std::string> declared_externals;
     for (const auto& external : program.externals)
-    {
-        output += "extern " + external.name + "\n";
-    }
+        declared_externals.insert(external.name);
+    for (const auto& name_space : program.namespaces)
+        for (const auto& external : name_space.externals)
+            declared_externals.insert(external.name);
+    for (const auto& external : declared_externals)
+        output += "extern " + external + "\n";
     for (const auto& block : c_blocks)
         output += "extern " + block.first + "\n";
 
@@ -1012,8 +1086,19 @@ std::string CodeGenerator::generate(const Program& program)
 
     for (const auto& function : program.functions)
     {
-        generate_function(function);
+        generate_function(function, function.name);
         output += "\n";
+    }
+    for (const auto& name_space : program.namespaces)
+    {
+        for (const auto& function : name_space.functions)
+        {
+            generate_function(
+                function,
+                name_space.name + "." + function.name
+            );
+            output += "\n";
+        }
     }
 
     output += "\nsection .note.GNU-stack noalloc noexec nowrite progbits\n";

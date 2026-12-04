@@ -18,43 +18,68 @@ bool SemanticAnalyzer::analyze(const Program& program)
     user_function_parameters.clear();
     variable_types.clear();
 
-    for (const auto& definition : program.structs)
-    {
-        if (structs.count(definition.name) ||
-            typedefs.count(definition.name) ||
-            definition.name == "int" || definition.name == "char" ||
-            definition.name == "str")
+    auto add_struct = [this](const StructDefinition& definition,
+                             const std::string& name) {
+        if (structs.count(name) || typedefs.count(name) ||
+            name == "int" || name == "char" || name == "str")
         {
-            error_message = "Duplicate type: " + definition.name;
+            error_message = "Duplicate type: " + name;
             return false;
         }
-        structs.emplace(definition.name, definition);
+        StructDefinition scoped = definition;
+        scoped.name = name;
+        structs.emplace(name, std::move(scoped));
+        return true;
+    };
+
+    for (const auto& definition : program.structs)
+    {
+        if (!add_struct(definition, definition.name))
+            return false;
     }
 
     for (const auto& definition : program.classes)
     {
-        if (structs.count(definition.name) ||
-            typedefs.count(definition.name) ||
-            definition.name == "int" || definition.name == "char" ||
-            definition.name == "str")
-        {
-            error_message = "Duplicate type: " + definition.name;
+        if (!add_struct(definition, definition.name))
             return false;
-        }
-        structs.emplace(definition.name, definition);
     }
 
-    for (const auto& definition : program.typedefs)
+    for (const auto& name_space : program.namespaces)
     {
-        if (typedefs.count(definition.name) ||
-            structs.count(definition.name) ||
-            definition.name == "int" || definition.name == "char" ||
-            definition.name == "str")
+        for (const auto& definition : name_space.structs)
+            if (!add_struct(definition,
+                            name_space.name + "." + definition.name))
+                return false;
+        for (const auto& definition : name_space.classes)
+            if (!add_struct(definition,
+                            name_space.name + "." + definition.name))
+                return false;
+    }
+
+    auto add_typedef = [this](const Typedef& definition,
+                              const std::string& name) {
+        if (typedefs.count(name) || structs.count(name) ||
+            name == "int" || name == "char" || name == "str")
         {
-            error_message = "Duplicate type: " + definition.name;
+            error_message = "Duplicate type: " + name;
             return false;
         }
-        typedefs.emplace(definition.name, definition.target_type);
+        typedefs.emplace(name, definition.target_type);
+        return true;
+    };
+    for (const auto& definition : program.typedefs)
+    {
+        if (!add_typedef(definition, definition.name))
+            return false;
+    }
+    for (const auto& name_space : program.namespaces)
+    {
+        for (const auto& definition : name_space.typedefs)
+            if (!add_typedef(
+                    definition,
+                    name_space.name + "." + definition.name
+                ))
+                return false;
     }
 
     for (const auto& [name, target] : typedefs)
@@ -93,11 +118,14 @@ bool SemanticAnalyzer::analyze(const Program& program)
         }
     }
 
-    for (const auto& external : program.externals)
-    {
+    auto add_external = [this](const ExternalFunction& definition,
+                               const std::string& name) {
+        ExternalFunction external = definition;
+        external.name = name;
         if (externals.count(external.name))
         {
-            error_message = "Duplicate external function: " + external.name;
+            error_message =
+                "Duplicate external function: " + external.name;
             return false;
         }
 
@@ -117,58 +145,66 @@ bool SemanticAnalyzer::analyze(const Program& program)
         {
             if (!is_known_type(type) || is_struct_type(type))
             {
-                error_message = "Invalid parameter type in: " + external.name;
+                error_message =
+                    "Invalid parameter type in: " + external.name;
                 return false;
             }
         }
 
-        externals.emplace(external.name, external);
+        externals.emplace(external.name, std::move(external));
+        return true;
+    };
+    for (const auto& external : program.externals)
+        if (!add_external(external, external.name))
+            return false;
+    for (const auto& name_space : program.namespaces)
+    {
+        for (const auto& external : name_space.externals)
+            if (!add_external(
+                    external,
+                    name_space.name + "." + external.name
+                ))
+                return false;
     }
 
-    for (const auto& function : program.functions)
-    {
-        if (externals.count(function.name) ||
-            user_functions.count(function.name))
+    auto add_function = [this](const Function& function,
+                               const std::string& name) {
+        if (externals.count(name) || user_functions.count(name))
         {
-            error_message = "Duplicate function: " + function.name;
+            error_message = "Duplicate function: " + name;
             return false;
         }
 
         if (function.parameter_types.size() !=
             function.parameter_names.size())
         {
-            error_message =
-                "Invalid parameter declaration in: " + function.name;
+            error_message = "Invalid parameter declaration in: " + name;
             return false;
         }
         if (!is_known_type(function.return_type) ||
             is_struct_type(function.return_type))
         {
-            error_message = "Invalid return type in: " + function.name;
+            error_message = "Invalid return type in: " + name;
             return false;
         }
         for (const auto& type : function.parameter_types)
         {
             if (!is_known_type(type) || is_struct_type(type))
             {
-                error_message = "Invalid parameter type in: " + function.name;
+                error_message = "Invalid parameter type in: " + name;
                 return false;
             }
         }
 
         if (function.parameter_types.size() > 6)
         {
-            error_message =
-                "Maximum of 6 parameters supported in: " + function.name;
+            error_message = "Maximum of 6 parameters supported in: " + name;
             return false;
         }
 
-        user_functions.emplace(
-            function.name,
-            resolve_type(function.return_type)
-        );
+        user_functions.emplace(name, resolve_type(function.return_type));
         user_function_parameters.emplace(
-            function.name,
+            name,
             [&]() {
                 std::vector<std::string> types;
                 for (const auto& type : function.parameter_types)
@@ -176,23 +212,38 @@ bool SemanticAnalyzer::analyze(const Program& program)
                 return types;
             }()
         );
-    }
-
+        return true;
+    };
+    std::vector<std::pair<const Function*, std::string>> functions;
     for (const auto& function : program.functions)
-    {
-        if (!analyze_function(function))
+        functions.emplace_back(&function, function.name);
+    for (const auto& name_space : program.namespaces)
+        for (const auto& function : name_space.functions)
+            functions.emplace_back(
+                &function,
+                name_space.name + "." + function.name
+            );
+
+    for (const auto& [function, name] : functions)
+        if (!add_function(*function, name))
             return false;
-    }
+
+    for (const auto& [function, name] : functions)
+        if (!analyze_function(*function, name))
+            return false;
 
     return true;
 }
 
-bool SemanticAnalyzer::analyze_function(const Function& function)
+bool SemanticAnalyzer::analyze_function(
+    const Function& function,
+    const std::string& name
+)
 {
     variable_offsets.clear();
     variable_types.clear();
     current_return_type = function.return_type;
-    current_function_name = function.name;
+    current_function_name = name;
 
     for (size_t i = 0; i < function.parameter_names.size(); ++i)
     {
