@@ -427,6 +427,10 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Typedef;
             else if (word == "struct")
                 type = TokenType::Struct;
+            else if (word == "class")
+                type = TokenType::Class;
+            else if (word == "pass")
+                type = TokenType::Pass;
             else if (word == "int")
                 type = TokenType::Int;
             else if (word == "char")

@@ -106,6 +106,11 @@ StructDefinition Parser::parse_struct()
     {
         if (match(TokenType::Newline))
             continue;
+        if (match(TokenType::Pass))
+        {
+            expect(TokenType::Newline);
+            continue;
+        }
         if (current().type != TokenType::Identifier)
             throw std::runtime_error("Expected struct field name");
 
@@ -120,6 +125,43 @@ StructDefinition Parser::parse_struct()
     expect(TokenType::Dedent);
     if (definition.fields.empty())
         throw std::runtime_error("Struct must contain at least one field");
+    return definition;
+}
+
+StructDefinition Parser::parse_class()
+{
+    expect(TokenType::Class);
+    if (current().type != TokenType::Identifier)
+        throw std::runtime_error("Expected class name");
+
+    StructDefinition definition;
+    definition.name = advance().value;
+    expect(TokenType::Colon);
+    expect(TokenType::Newline);
+    expect(TokenType::Indent);
+
+    while (current().type != TokenType::Dedent &&
+           current().type != TokenType::End)
+    {
+        if (match(TokenType::Newline))
+            continue;
+        if (match(TokenType::Pass))
+        {
+            expect(TokenType::Newline);
+            continue;
+        }
+        if (current().type != TokenType::Identifier)
+            throw std::runtime_error("Expected class field name");
+
+        StructField field;
+        field.name = advance().value;
+        expect(TokenType::Colon);
+        field.type = parse_type();
+        expect(TokenType::Newline);
+        definition.fields.push_back(std::move(field));
+    }
+
+    expect(TokenType::Dedent);
     return definition;
 }
 
@@ -139,6 +181,10 @@ Program Parser::parse()
         else if (current().type == TokenType::Struct)
         {
             program.structs.push_back(parse_struct());
+        }
+        else if (current().type == TokenType::Class)
+        {
+            program.classes.push_back(parse_class());
         }
         else if (current().type == TokenType::External)
         {

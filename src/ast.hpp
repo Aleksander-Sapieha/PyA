@@ -103,6 +103,7 @@ struct Function {
 struct Program {
     std::vector<Typedef> typedefs;
     std::vector<StructDefinition> structs;
+    std::vector<StructDefinition> classes;
     std::vector<ExternalFunction> externals;
     std::vector<Function> functions;
 };

@@ -21,6 +21,7 @@ private:
     std::string parse_type();
     Typedef parse_typedef();
     StructDefinition parse_struct();
+    StructDefinition parse_class();
 
     ExternalFunction parse_external();
     Function parse_function();

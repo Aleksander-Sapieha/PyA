@@ -16,6 +16,7 @@ enum class TokenType
     Def,
     Typedef,
     Struct,
+    Class,
     Int,
     Char,
     Return,
@@ -28,6 +29,7 @@ enum class TokenType
     AssemblyText,
     C11Text,
     C11,
+    Pass,
 
     Arrow,
 

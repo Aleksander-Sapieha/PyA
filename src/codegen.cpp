@@ -914,6 +914,8 @@ std::string CodeGenerator::generate(const Program& program)
         typedefs[definition.name] = definition.target_type;
     for (const auto& definition : program.structs)
         structs[definition.name] = definition;
+    for (const auto& definition : program.classes)
+        structs[definition.name] = definition;
 
     for (const auto& external : program.externals)
     {

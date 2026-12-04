@@ -31,6 +31,19 @@ bool SemanticAnalyzer::analyze(const Program& program)
         structs.emplace(definition.name, definition);
     }
 
+    for (const auto& definition : program.classes)
+    {
+        if (structs.count(definition.name) ||
+            typedefs.count(definition.name) ||
+            definition.name == "int" || definition.name == "char" ||
+            definition.name == "str")
+        {
+            error_message = "Duplicate type: " + definition.name;
+            return false;
+        }
+        structs.emplace(definition.name, definition);
+    }
+
     for (const auto& definition : program.typedefs)
     {
         if (typedefs.count(definition.name) ||
