@@ -39,5 +39,6 @@ private:
     std::unique_ptr<Expression> parse_call();
     std::unique_ptr<Expression> parse_additive();
     std::unique_ptr<Expression> parse_multiplicative();
+    std::unique_ptr<Expression> parse_power();
     std::unique_ptr<Expression> parse_unary();
 };

@@ -47,6 +47,8 @@ enum class TokenType
     Decrement,
     Star,
     Slash,
+    Percent,
+    Power,
     Ampersand,
 
     LeftParen,

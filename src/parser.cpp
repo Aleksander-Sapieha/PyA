@@ -71,6 +71,8 @@ std::string Parser::parse_type()
 
     while (match(TokenType::Star))
         type += "*";
+    while (match(TokenType::Power))
+        type += "**";
 
     return type;
 }
@@ -576,7 +578,8 @@ std::unique_ptr<Expression> Parser::parse_multiplicative()
     auto left = parse_unary();
 
     while (current().type == TokenType::Star ||
-           current().type == TokenType::Slash)
+           current().type == TokenType::Slash ||
+           current().type == TokenType::Percent)
     {
         std::string op = advance().value;
         auto right = parse_unary();
@@ -588,6 +591,24 @@ std::unique_ptr<Expression> Parser::parse_multiplicative()
         expression->right = std::move(right);
 
         left = std::move(expression);
+    }
+
+    return left;
+}
+
+std::unique_ptr<Expression> Parser::parse_power()
+{
+    auto left = parse_postfix();
+
+    if (match(TokenType::Power))
+    {
+        auto right = parse_unary();
+        auto expression = std::make_unique<Expression>();
+        expression->type = Expression::Binary;
+        expression->op = "**";
+        expression->left = std::move(left);
+        expression->right = std::move(right);
+        return expression;
     }
 
     return left;
@@ -733,7 +754,7 @@ std::unique_ptr<Expression> Parser::parse_unary()
         return expression;
     }
 
-    return parse_postfix();
+    return parse_power();
 }
 
 std::unique_ptr<Expression> Parser::parse_call()

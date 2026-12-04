@@ -510,6 +510,8 @@ std::vector<Token> Lexer::tokenize()
             add(TokenType::GreaterEqual, 2);
         else if (source.compare(i, 2, "<=") == 0)
             add(TokenType::LessEqual, 2);
+        else if (source.compare(i, 2, "**") == 0)
+            add(TokenType::Power, 2);
         else
         {
             switch (c)
@@ -521,6 +523,7 @@ std::vector<Token> Lexer::tokenize()
                 case '-': add(TokenType::Minus, 1); break;
                 case '*': add(TokenType::Star, 1); break;
                 case '/': add(TokenType::Slash, 1); break;
+                case '%': add(TokenType::Percent, 1); break;
                 case '&': add(TokenType::Ampersand, 1); break;
                 case '(': add(TokenType::LeftParen, 1); break;
                 case ')': add(TokenType::RightParen, 1); break;

@@ -335,6 +335,35 @@ void CodeGenerator::generate_expression(
                     "    cdq\n"
                     "    idiv r10d\n";
             }
+            else if (expression.op == "%")
+            {
+                output +=
+                    "    cdq\n"
+                    "    idiv r10d\n"
+                    "    mov eax, edx\n";
+            }
+            else if (expression.op == "**")
+            {
+                const std::string done_label = next_label();
+                const std::string negative_label = next_label();
+                const std::string loop_label = next_label();
+                output +=
+                    "    mov r10d, eax\n"
+                    "    pop rax\n"
+                    "    mov r11d, eax\n"
+                    "    mov eax, 1\n"
+                    "    cmp r10d, 0\n"
+                    "    jl " + negative_label + "\n"
+                    "    je " + done_label + "\n" +
+                    loop_label + ":\n"
+                    "    imul eax, r11d\n"
+                    "    dec r10d\n"
+                    "    jnz " + loop_label + "\n" +
+                    "    jmp " + done_label + "\n" +
+                    negative_label + ":\n"
+                    "    mov eax, 0\n" +
+                    done_label + ":\n";
+            }
             else
             {
                 output += pointer_comparison
