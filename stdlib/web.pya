@@ -1,0 +1,15 @@
+namespace web:
+    External char* curl_easy_init()
+    External int curl_easy_setopt(char* handle, int option, str value)
+    External int curl_easy_perform(char* handle)
+    External int curl_easy_cleanup(char* handle)
+
+    def get(str url) -> int:
+        char* handle = web.curl_easy_init()
+        int result = web.curl_easy_setopt(handle, 10002, url)
+        if result != 0:
+            web.curl_easy_cleanup(handle)
+            return result
+        result = web.curl_easy_perform(handle)
+        web.curl_easy_cleanup(handle)
+        return result

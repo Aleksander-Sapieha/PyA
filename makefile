@@ -23,7 +23,10 @@ test: all
 		$(TARGET) test/stdlib.pya "$$tmp/stdlib.asm" && \
 		$(CXX) $(CXXFLAGS) test/stdlib.cpp "$$tmp/stdlib.o" -o "$$tmp/stdlib" && \
 		printf 'Z' | "$$tmp/stdlib" && \
-		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm"
+		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm" && \
+		$(TARGET) test/web.pya "$$tmp/web.asm" && \
+		$(CXX) $(CXXFLAGS) test/web.cpp "$$tmp/web.o" -o "$$tmp/web" && \
+		"$$tmp/web"
 
 install: all
 	@install -m 755 build/pya /usr/local/bin/pya

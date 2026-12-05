@@ -1,0 +1,10 @@
+import "../stdlib/web.pya"
+
+def web_test() -> int:
+    if web.get("https://example.test") != 0:
+        return 1
+    if web.get("https://setup-error.test") != 42:
+        return 2
+    if web.get("https://perform-error.test") != 7:
+        return 3
+    return 0
