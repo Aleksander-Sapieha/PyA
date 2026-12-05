@@ -15,6 +15,12 @@ all:
 	@mkdir -p build
 	@$(CXX) $(CXXFLAGS) $(SOURCES) -o $(TARGET)
 
+test: all
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(TARGET) test/exponentiation.pya "$$tmp/exponentiation.asm" && \
+		$(CXX) $(CXXFLAGS) test/exponentiation.cpp "$$tmp/exponentiation.o" -o "$$tmp/exponentiation" && \
+		"$$tmp/exponentiation"
+
 install: all
 	@install -m 755 build/pya /usr/local/bin/pya
 
