@@ -32,6 +32,14 @@ the supplied body as `CURLOPT_POSTFIELDS`. Use `web.headers(header)` and
 caller and must be released with `web.free_headers(headers)`. Programs using
 this module must link with `-lcurl`.
 
+`graphics.pya` provides an SDL2-backed 2D drawing API for window and renderer
+creation, color selection, clearing, points, lines, outlined and filled
+rectangles, and presentation. Initialize with `graphics.init()` and release
+the renderer, window, and SDL with `graphics.destroy_renderer()`,
+`graphics.destroy_window()`, and `graphics.quit()`. Colors use values from 0
+to 255; rectangle widths and heights must be positive. Programs using this
+module must link with `-lSDL2` and have the SDL2 development library installed.
+
 `start.asm` is an optional bare Linux x86-64 NASM entry point. Assemble it and
 link it with a generated object to create an executable that starts at `_start`;
 it invokes `main()` and exits with its return value. It does not initialize the
