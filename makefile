@@ -19,7 +19,10 @@ test: all
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 		$(TARGET) test/exponentiation.pya "$$tmp/exponentiation.asm" && \
 		$(CXX) $(CXXFLAGS) test/exponentiation.cpp "$$tmp/exponentiation.o" -o "$$tmp/exponentiation" && \
-		"$$tmp/exponentiation"
+		"$$tmp/exponentiation" && \
+		$(TARGET) test/stdlib.pya "$$tmp/stdlib.asm" && \
+		$(CXX) $(CXXFLAGS) test/stdlib.cpp "$$tmp/stdlib.o" -o "$$tmp/stdlib" && \
+		printf 'Z' | "$$tmp/stdlib"
 
 install: all
 	@install -m 755 build/pya /usr/local/bin/pya

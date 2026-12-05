@@ -1,0 +1,5 @@
+namespace random:
+    External int rand()
+
+    def next() -> int:
+        return random.rand()
