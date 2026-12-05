@@ -700,8 +700,13 @@ bool SemanticAnalyzer::analyze_call(
                 return false;
 
             const std::string actual_type = expression_type(argument);
+            const bool null_pointer =
+                is_pointer_type(function.parameter_types[i]) &&
+                argument.type == Expression::Integer &&
+                argument.value == 0;
 
-            if (!types_compatible(function.parameter_types[i], actual_type))
+            if (!null_pointer &&
+                !types_compatible(function.parameter_types[i], actual_type))
             {
                 error_message =
                     "Argument " + std::to_string(i + 1) +

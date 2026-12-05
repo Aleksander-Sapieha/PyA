@@ -23,9 +23,14 @@ primitive access through json-c. `xml.pya` provides XML document parsing,
 root/content/property access, and cleanup through libxml2. Programs using
 these modules must link with `-ljson-c` and `-lxml2`, respectively.
 
-`web.pya` provides `web.get(url)`, which performs an HTTP GET, writes the
-response body to standard output, and returns libcurl's result code. Programs
-using this module must link with `-lcurl`.
+`web.pya` provides `web.get(url)` and `web.post(url, body)`. Both write the
+response body to standard output and return libcurl's result code. POST uses
+the supplied body as `CURLOPT_POSTFIELDS`. Use `web.headers(header)` and
+`web.add_header(headers, header)` to build a curl header list, then pass it to
+`web.get_with_headers(url, headers)` or
+`web.post_with_headers(url, body, headers)`. Header lists remain owned by the
+caller and must be released with `web.free_headers(headers)`. Programs using
+this module must link with `-lcurl`.
 
 `start.asm` is an optional bare Linux x86-64 NASM entry point. Assemble it and
 link it with a generated object to create an executable that starts at `_start`;
