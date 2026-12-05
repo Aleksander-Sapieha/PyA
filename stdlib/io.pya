@@ -1,0 +1,4 @@
+namespace io:
+    External int putchar(int value)
+    External int getchar()
+    External int puts(str value)
