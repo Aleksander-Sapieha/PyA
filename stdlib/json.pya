@@ -47,7 +47,9 @@ namespace json:
         return json_object_new_int(value)
 
     def object_add(char* object, str key, char* value) -> int:
-        return json_object_object_add(object, key, value)
+        json_object_object_add(object, key, value)
+        return 0
 
     def array_add(char* object, char* value) -> int:
-        return json_object_array_add(object, value)
+        json_object_array_add(object, value)
+        return 0

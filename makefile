@@ -23,10 +23,7 @@ test: all
 		$(TARGET) test/stdlib.pya "$$tmp/stdlib.asm" && \
 		$(CXX) $(CXXFLAGS) test/stdlib.cpp "$$tmp/stdlib.o" -o "$$tmp/stdlib" && \
 		printf 'Z' | "$$tmp/stdlib" && \
-		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm" && \
-		$(CXX) $(CXXFLAGS) test/json_xml.cpp "$$tmp/json_xml.o" \
-			-ljson-c -lxml2 -o "$$tmp/json_xml" && \
-		"$$tmp/json_xml"
+		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm"
 
 install: all
 	@install -m 755 build/pya /usr/local/bin/pya

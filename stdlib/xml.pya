@@ -19,7 +19,9 @@ namespace xml:
         return xmlGetProp(node, name)
 
     def free_document(char* document) -> int:
-        return xmlFreeDoc(document)
+        xmlFreeDoc(document)
+        return 0
 
     def free_value(char* value) -> int:
-        return xmlFree(value)
+        xmlFree(value)
+        return 0

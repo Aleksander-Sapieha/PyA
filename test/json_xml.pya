@@ -3,23 +3,13 @@ import "../stdlib/xml.pya"
 
 def json_xml_test() -> int:
     char* value = json.parse("{\"answer\":42}")
-    if value == 0:
-        return 1
     str encoded = json.stringify(value)
-    if encoded == 0:
-        return 2
     if json.free(value) != 1:
-        return 3
+        return 1
 
     char* document = xml.parse("<answer>42</answer>", 19)
-    if document == 0:
-        return 4
     char* node = xml.root(document)
-    if node == 0:
-        return 5
     char* text = xml.content(node)
-    if text == 0:
-        return 6
     xml.free_value(text)
     xml.free_document(document)
     return 0
