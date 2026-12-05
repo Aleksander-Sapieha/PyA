@@ -26,7 +26,10 @@ test: all
 		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm" && \
 		$(TARGET) test/web.pya "$$tmp/web.asm" && \
 		$(CXX) $(CXXFLAGS) test/web.cpp "$$tmp/web.o" -o "$$tmp/web" && \
-		"$$tmp/web"
+		"$$tmp/web" && \
+		$(TARGET) test/graphics.pya "$$tmp/graphics.asm" && \
+		$(CXX) $(CXXFLAGS) test/graphics.cpp "$$tmp/graphics.o" -o "$$tmp/graphics" && \
+		"$$tmp/graphics"
 
 install: all
 	@install -m 755 build/pya /usr/local/bin/pya
