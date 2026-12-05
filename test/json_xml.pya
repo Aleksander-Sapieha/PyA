@@ -1,0 +1,15 @@
+import "../stdlib/json.pya"
+import "../stdlib/xml.pya"
+
+def json_xml_test() -> int:
+    char* value = json.parse("{\"answer\":42}")
+    str encoded = json.stringify(value)
+    if json.free(value) != 1:
+        return 1
+
+    char* document = xml.parse("<answer>42</answer>", 19)
+    char* node = xml.root(document)
+    char* text = xml.content(node)
+    xml.free_value(text)
+    xml.free_document(document)
+    return 0

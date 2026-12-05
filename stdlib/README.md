@@ -16,6 +16,11 @@ platform C library. `random.next()` returns the next value from the C library's
 `rand()` generator. External declarations use the language's `External`
 keyword.
 
+`json.pya` provides JSON parsing, serialization, value construction, and
+primitive access through json-c. `xml.pya` provides XML document parsing,
+root/content/property access, and cleanup through libxml2. Programs using
+these modules must link with `-ljson-c` and `-lxml2`, respectively.
+
 `start.asm` is an optional bare Linux x86-64 NASM entry point. Assemble it and
 link it with a generated object to create an executable that starts at `_start`;
 it invokes `main()` and exits with its return value. It does not initialize the

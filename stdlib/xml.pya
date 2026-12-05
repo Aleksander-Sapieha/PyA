@@ -1,0 +1,27 @@
+External char* xmlReadMemory(str buffer, int size, str url, str encoding, int options)
+External char* xmlDocGetRootElement(char* document)
+External char* xmlNodeGetContent(char* node)
+External char* xmlGetProp(char* node, str name)
+External int xmlFreeDoc(char* document)
+External int xmlFree(char* value)
+
+namespace xml:
+    def parse(str buffer, int size) -> char*:
+        return xmlReadMemory(buffer, size, "", "", 0)
+
+    def root(char* document) -> char*:
+        return xmlDocGetRootElement(document)
+
+    def content(char* node) -> str:
+        return xmlNodeGetContent(node)
+
+    def property(char* node, str name) -> str:
+        return xmlGetProp(node, name)
+
+    def free_document(char* document) -> int:
+        xmlFreeDoc(document)
+        return 0
+
+    def free_value(char* value) -> int:
+        xmlFree(value)
+        return 0

@@ -1,0 +1,55 @@
+External char* json_tokener_parse(str text)
+External str json_object_to_json_string(char* object)
+External int json_object_put(char* object)
+External int json_object_get_type(char* object)
+External int json_object_get_int(char* object)
+External str json_object_get_string(char* object)
+External int json_object_get_boolean(char* object)
+External char* json_object_new_object()
+External char* json_object_new_array()
+External char* json_object_new_string(str value)
+External char* json_object_new_int(int value)
+External int json_object_object_add(char* object, str key, char* value)
+External int json_object_array_add(char* object, char* value)
+
+namespace json:
+    def parse(str text) -> char*:
+        return json_tokener_parse(text)
+
+    def stringify(char* object) -> str:
+        return json_object_to_json_string(object)
+
+    def free(char* object) -> int:
+        return json_object_put(object)
+
+    def type(char* object) -> int:
+        return json_object_get_type(object)
+
+    def integer(char* object) -> int:
+        return json_object_get_int(object)
+
+    def string(char* object) -> str:
+        return json_object_get_string(object)
+
+    def boolean(char* object) -> int:
+        return json_object_get_boolean(object)
+
+    def object() -> char*:
+        return json_object_new_object()
+
+    def array() -> char*:
+        return json_object_new_array()
+
+    def text(str value) -> char*:
+        return json_object_new_string(value)
+
+    def integer_value(int value) -> char*:
+        return json_object_new_int(value)
+
+    def object_add(char* object, str key, char* value) -> int:
+        json_object_object_add(object, key, value)
+        return 0
+
+    def array_add(char* object, char* value) -> int:
+        json_object_array_add(object, value)
+        return 0

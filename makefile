@@ -22,7 +22,8 @@ test: all
 		"$$tmp/exponentiation" && \
 		$(TARGET) test/stdlib.pya "$$tmp/stdlib.asm" && \
 		$(CXX) $(CXXFLAGS) test/stdlib.cpp "$$tmp/stdlib.o" -o "$$tmp/stdlib" && \
-		printf 'Z' | "$$tmp/stdlib"
+		printf 'Z' | "$$tmp/stdlib" && \
+		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm"
 
 install: all
 	@install -m 755 build/pya /usr/local/bin/pya
