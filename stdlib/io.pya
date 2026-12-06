@@ -1,4 +1,91 @@
 namespace io:
-    External int putchar(int value)
-    External int getchar()
-    External int puts(str value)
+    def putchar(int value) -> int:
+        int result = -1
+        asm:
+            lea rsi, $(value)
+            .write:
+            mov eax, 1
+            mov edi, 1
+            mov edx, 1
+            syscall
+            cmp rax, 1
+            je .success
+            cmp rax, -4
+            je .write
+            jmp .done
+            .success:
+            mov eax, dword $(value)
+            and eax, 255
+            mov dword $(result), eax
+            .done:
+        return result
+
+    def getchar() -> int:
+        int value = 0
+        int result = -1
+        asm:
+            lea rsi, $(value)
+            .read:
+            mov eax, 0
+            mov edi, 0
+            mov edx, 1
+            syscall
+            cmp rax, 1
+            je .success
+            cmp rax, -4
+            je .read
+            jmp .done
+            .success:
+            mov eax, dword $(value)
+            mov dword $(result), eax
+            .done:
+        return result
+
+    def puts(str value) -> int:
+        int newline = 10
+        int result = -1
+        asm:
+            mov rsi, qword $(value)
+            mov rdx, rsi
+            .length:
+            cmp byte [rdx], 0
+            je .length_done
+            inc rdx
+            jmp .length
+            .length_done:
+            sub rdx, rsi
+            mov r8, rsi
+            mov r9, rdx
+            .write:
+            test r9, r9
+            jz .newline
+            mov eax, 1
+            mov edi, 1
+            mov rsi, r8
+            mov rdx, r9
+            syscall
+            test rax, rax
+            jg .written
+            cmp rax, -4
+            je .write
+            jmp .done
+            .written:
+            add r8, rax
+            sub r9, rax
+            jmp .write
+            .newline:
+            lea rsi, $(newline)
+            .write_newline:
+            mov eax, 1
+            mov edi, 1
+            mov edx, 1
+            syscall
+            cmp rax, 1
+            je .success
+            cmp rax, -4
+            je .write_newline
+            jmp .done
+            .success:
+            mov dword $(result), 0
+            .done:
+        return result

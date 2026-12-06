@@ -19,10 +19,10 @@ these imports from the installed library when they are not found beside the
 importing file. To install elsewhere, use the same prefix for both components:
 `make install PREFIX=/path/to/prefix`.
 
-`io` provides `putchar(int)`, `getchar()`, and `puts(str)` through the
-platform C library. `random.next()` returns the next value from the C library's
-`rand()` generator. External declarations use the language's `External`
-keyword.
+`io` provides `putchar(int)`, `getchar()`, and `puts(str)` using Linux
+x86-64 system calls. `random.next()` returns a nonnegative random integer from
+the Linux `getrandom` system call. These core modules do not require the C
+runtime.
 
 `json.pya` provides JSON parsing, serialization, value construction, and
 primitive access through json-c. `xml.pya` provides XML document parsing,
@@ -46,8 +46,8 @@ the renderer, window, and SDL with `graphics.destroy_renderer()`,
 to 255; rectangle widths and heights must be positive. Programs using this
 module must link with `-lSDL2` and have the SDL2 development library installed.
 
-`start.asm` is an optional bare Linux x86-64 NASM entry point. Assemble it and
-link it with a generated object to create an executable that starts at `_start`;
-it invokes `main()` and exits with its return value. It does not initialize the
-C runtime, so programs using `io` or other C library functions must instead be
-linked through the system C runtime using its normal `main()` entry point.
+`start.asm` is an optional Linux x86-64 NASM entry point. Assemble it and link
+it with a generated object to create an executable that starts at `_start`; it
+invokes `main()` and exits with its return value. It does not initialize the C
+runtime. Programs using `json`, `xml`, `web`, or `graphics` must link their
+respective native libraries as described above.
