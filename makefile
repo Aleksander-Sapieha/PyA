@@ -26,6 +26,11 @@ test: all
 		$(TARGET) test/stdlib.pya "$$tmp/stdlib.asm" && \
 		$(CXX) $(CXXFLAGS) test/stdlib.cpp "$$tmp/stdlib.o" -o "$$tmp/stdlib" && \
 		printf 'Z' | "$$tmp/stdlib" && \
+		$(TARGET) test/stdlib_standalone.pya "$$tmp/stdlib-standalone.asm" && \
+		nasm -f elf64 -o "$$tmp/start.o" stdlib/start.asm && \
+		ld -e _start -o "$$tmp/stdlib-standalone" "$$tmp/start.o" "$$tmp/stdlib-standalone.o" && \
+		output=$$(printf 'Z' | "$$tmp/stdlib-standalone") && \
+		test "$$output" = "ZPyA standard library" && \
 		$(TARGET) test/json_xml.pya "$$tmp/json_xml.asm" && \
 		$(TARGET) test/web.pya "$$tmp/web.asm" && \
 		$(CXX) $(CXXFLAGS) test/web.cpp "$$tmp/web.o" -o "$$tmp/web" && \

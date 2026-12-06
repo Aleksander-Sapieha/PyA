@@ -1,5 +1,26 @@
 namespace random:
-    External int rand()
-
     def next() -> int:
-        return random.rand()
+        int value = 0
+        asm:
+            lea r8, $(value)
+            mov r9d, 4
+            .getrandom:
+                mov eax, 318
+                mov rdi, r8
+                mov esi, r9d
+                xor edx, edx
+                syscall
+                test rax, rax
+                jg .received
+                cmp rax, -4
+                je .getrandom
+                mov dword $(value), -1
+                jmp .done
+            .received:
+                add r8, rax
+                sub r9, rax
+                test r9, r9
+                jnz .getrandom
+                and dword $(value), 0x7fffffff
+            .done:
+        return value
