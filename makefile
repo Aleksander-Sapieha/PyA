@@ -2,6 +2,9 @@
 CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -O2
 
+PREFIX ?= /usr/local
+PYA_STDLIB_DIR = $(PREFIX)/lib/pya
+
 TARGET = build/pya
 
 SOURCES = \
@@ -13,7 +16,7 @@ SOURCES = \
 
 all:
 	@mkdir -p build
-	@$(CXX) $(CXXFLAGS) $(SOURCES) -o $(TARGET)
+	@$(CXX) $(CXXFLAGS) -DPYA_STDLIB_DIR='"$(PYA_STDLIB_DIR)"' $(SOURCES) -o $(TARGET)
 
 test: all
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
@@ -29,10 +32,17 @@ test: all
 		"$$tmp/web" && \
 		$(TARGET) test/graphics.pya "$$tmp/graphics.asm" && \
 		$(CXX) $(CXXFLAGS) test/graphics.cpp "$$tmp/graphics.o" -o "$$tmp/graphics" && \
-		"$$tmp/graphics"
+		"$$tmp/graphics" && \
+		$(MAKE) PREFIX="$$tmp/prefix" install && \
+		mkdir -p "$$tmp/project" && \
+		printf 'import "stdlib/io.pya"\n\ndef main() -> int:\n    return io.putchar(65)\n' > "$$tmp/project/main.pya" && \
+		"$$tmp/prefix/bin/pya" "$$tmp/project/main.pya" "$$tmp/project/main.asm" && \
+		test -f "$$tmp/project/main.o"
 
 install: all
-	@install -m 755 build/pya /usr/local/bin/pya
+	@install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
+	@install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/pya
+	@install -m 644 stdlib/*.pya stdlib/start.asm $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
 
 clean:
 	@rm -rf build

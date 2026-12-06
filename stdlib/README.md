@@ -13,6 +13,12 @@ def main() -> int:
     return random.next()
 ```
 
+Install PyA and its standard library with `make install` (use `sudo` if
+installing to the default `/usr/local` prefix). The compiler then resolves
+these imports from the installed library when they are not found beside the
+importing file. To install elsewhere, use the same prefix for both components:
+`make install PREFIX=/path/to/prefix`.
+
 `io` provides `putchar(int)`, `getchar()`, and `puts(str)` through the
 platform C library. `random.next()` returns the next value from the C library's
 `rand()` generator. External declarations use the language's `External`
