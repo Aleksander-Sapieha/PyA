@@ -18,6 +18,10 @@
 #include "semantic.hpp"
 #include "codegen.hpp"
 
+#ifndef PYA_STDLIB_DIR
+#define PYA_STDLIB_DIR "/usr/local/lib/pya"
+#endif
+
 static void append_program(Program& destination, Program source)
 {
     auto append = [](auto& target, auto& values)
@@ -36,6 +40,11 @@ static void append_program(Program& destination, Program source)
     append(destination.functions, source.functions);
     append(destination.namespaces, source.namespaces);
 }
+
+static std::filesystem::path resolve_import_path(
+    const std::filesystem::path& importing_path,
+    const std::string& imported_path
+);
 
 static Program load_program(
     const std::filesystem::path& input_path,
@@ -73,14 +82,13 @@ static Program load_program(
     Program result;
     for (const auto& imported_path : program.imports)
     {
-        std::filesystem::path resolved_path(imported_path);
-        if (resolved_path.extension().empty())
-            resolved_path += ".pya";
-        if (resolved_path.is_relative())
-            resolved_path = path.parent_path() / resolved_path;
         append_program(
             result,
-            load_program(resolved_path, loaded, loading)
+            load_program(
+                resolve_import_path(path, imported_path),
+                loaded,
+                loading
+            )
         );
     }
     append_program(result, std::move(program));
@@ -88,6 +96,30 @@ static Program load_program(
     loading.erase(path);
     loaded.insert(path);
     return result;
+}
+
+static std::filesystem::path resolve_import_path(
+    const std::filesystem::path& importing_path,
+    const std::string& imported_path
+)
+{
+    std::filesystem::path path(imported_path);
+    if (path.extension().empty())
+        path += ".pya";
+    if (path.is_absolute())
+        return path;
+
+    const std::filesystem::path local_path =
+        importing_path.parent_path() / path;
+    if (std::filesystem::exists(local_path))
+        return local_path;
+
+    const std::filesystem::path stdlib_path =
+        std::filesystem::path(PYA_STDLIB_DIR) / path;
+    if (std::filesystem::exists(stdlib_path))
+        return stdlib_path;
+
+    return local_path;
 }
 
 static void run_command(const std::vector<std::string>& arguments)
