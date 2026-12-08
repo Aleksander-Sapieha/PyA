@@ -1,0 +1,52 @@
+class Counter:
+    value: int
+
+    def init(int start) -> int:
+        self.value = start
+        return 0
+
+    def add(int amount) -> int:
+        self.value = self.value + amount
+        return self.value
+
+    def get() -> int:
+        return self.value
+
+class Zero:
+    value: int
+
+class Label:
+    text: str
+
+    def init(str value) -> int:
+        self.text = value
+        return 0
+
+    def get() -> str:
+        return self.text
+
+namespace model:
+    class Value:
+        number: int
+
+        def init(int value) -> int:
+            self.number = value
+            return 0
+
+        def increment() -> int:
+            self.number = self.number + 1
+            return self.number
+
+def run() -> int:
+    Zero zero
+    Counter counter(10)
+    Counter* alias = &counter
+    alias.add(alias.get())
+
+    model.Value value(12)
+    value.increment()
+    return counter.value + value.number + zero.value
+
+def label_text() -> str:
+    Label label("class")
+    return label.get()

@@ -77,6 +77,7 @@ struct Statement {
     std::unique_ptr<Expression> expression;
     std::unique_ptr<Expression> condition;
     std::unique_ptr<Expression> target;
+    std::vector<std::unique_ptr<Expression>> constructor_arguments;
 
     std::vector<Statement> body;
     std::vector<Statement> else_body;
@@ -100,12 +101,19 @@ struct Function {
     std::vector<Statement> body;
 };
 
+struct ClassDefinition
+{
+    std::string name;
+    std::vector<StructField> fields;
+    std::vector<Function> methods;
+};
+
 struct NamespaceDefinition
 {
     std::string name;
     std::vector<Typedef> typedefs;
     std::vector<StructDefinition> structs;
-    std::vector<StructDefinition> classes;
+    std::vector<ClassDefinition> classes;
     std::vector<ExternalFunction> externals;
     std::vector<Function> functions;
 };
@@ -114,7 +122,7 @@ struct Program {
     std::vector<std::string> imports;
     std::vector<Typedef> typedefs;
     std::vector<StructDefinition> structs;
-    std::vector<StructDefinition> classes;
+    std::vector<ClassDefinition> classes;
     std::vector<ExternalFunction> externals;
     std::vector<Function> functions;
     std::vector<NamespaceDefinition> namespaces;

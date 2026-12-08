@@ -44,6 +44,12 @@ test: all
 		"$$tmp/prefix/bin/pya" "$$tmp/project/main.pya" "$$tmp/project/main.asm" && \
 		test -f "$$tmp/project/main.o"
 
+test-classes: all
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(TARGET) test/classes.pya "$$tmp/classes.asm" && \
+		$(CXX) $(CXXFLAGS) test/classes.cpp "$$tmp/classes.o" -o "$$tmp/classes" && \
+		"$$tmp/classes"
+
 install: all
 	@install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
 	@install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/pya

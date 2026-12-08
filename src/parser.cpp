@@ -172,13 +172,13 @@ StructDefinition Parser::parse_struct()
     return definition;
 }
 
-StructDefinition Parser::parse_class()
+ClassDefinition Parser::parse_class()
 {
     expect(TokenType::Class);
     if (current().type != TokenType::Identifier)
         throw std::runtime_error("Expected class name");
 
-    StructDefinition definition;
+    ClassDefinition definition;
     definition.name = advance().value;
     expect(TokenType::Colon);
     expect(TokenType::Newline);
@@ -192,6 +192,11 @@ StructDefinition Parser::parse_class()
         if (match(TokenType::Pass))
         {
             expect(TokenType::Newline);
+            continue;
+        }
+        if (current().type == TokenType::Def)
+        {
+            definition.methods.push_back(parse_function());
             continue;
         }
         if (current().type != TokenType::Identifier)
@@ -491,7 +496,13 @@ Statement Parser::parse_statement()
 
         statement.name = advance().value;
 
-        if (match(TokenType::Equal))
+        if (current().type == TokenType::LeftParen)
+        {
+            advance();
+            statement.constructor_arguments = parse_arguments();
+            expect(TokenType::RightParen);
+        }
+        else if (match(TokenType::Equal))
             statement.expression = parse_expression();
 
         expect(TokenType::Newline);
@@ -876,19 +887,24 @@ std::unique_ptr<Expression> Parser::parse_call()
     }
 
     expect(TokenType::LeftParen);
-
-    if (current().type != TokenType::RightParen)
-    {
-        while (true)
-        {
-            expression->arguments.push_back(parse_expression());
-
-            if (!match(TokenType::Comma))
-                break;
-        }
-    }
-
+    expression->arguments = parse_arguments();
     expect(TokenType::RightParen);
 
     return expression;
+}
+
+std::vector<std::unique_ptr<Expression>> Parser::parse_arguments()
+{
+    std::vector<std::unique_ptr<Expression>> arguments;
+    if (current().type == TokenType::RightParen)
+        return arguments;
+
+    while (true)
+    {
+        arguments.push_back(parse_expression());
+        if (!match(TokenType::Comma))
+            break;
+    }
+
+    return arguments;
 }

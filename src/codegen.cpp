@@ -1,5 +1,6 @@
 #include "codegen.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <sstream>
 #include <unordered_set>
@@ -127,6 +128,9 @@ void CodeGenerator::collect_string_statements(
         if (statement.target)
             collect_string_expression(*statement.target);
 
+        for (const auto& argument : statement.constructor_arguments)
+            collect_string_expression(*argument);
+
         collect_string_statements(statement.body);
         collect_string_statements(statement.else_body);
     }
@@ -142,6 +146,13 @@ void CodeGenerator::collect_strings(const Program& program)
     for (const auto& name_space : program.namespaces)
         for (const auto& function : name_space.functions)
             collect_string_statements(function.body);
+    for (const auto& definition : program.classes)
+        for (const auto& method : definition.methods)
+            collect_string_statements(method.body);
+    for (const auto& name_space : program.namespaces)
+        for (const auto& definition : name_space.classes)
+            for (const auto& method : definition.methods)
+                collect_string_statements(method.body);
 }
 
 void CodeGenerator::collect_inline_c_statements(
@@ -180,7 +191,10 @@ void CodeGenerator::collect_variables(
             auto structure = structs.find(type);
             const int size = structure == structs.end()
                 ? 8
-                : static_cast<int>(structure->second.fields.size()) * 8;
+                : std::max(
+                    8,
+                    static_cast<int>(structure->second.fields.size()) * 8
+                );
             stack_size += size;
             variable_offsets[statement.name] = -stack_size;
             variable_types[statement.name] = statement.declared_type;
@@ -288,6 +302,7 @@ void CodeGenerator::generate_expression(
         {
             generate_expression(*expression.left);
             output += "    push rax\n";
+            temporary_stack_depth += 8;
 
             generate_expression(*expression.right);
 
@@ -328,6 +343,7 @@ void CodeGenerator::generate_expression(
                     equal_label + ":\n"
                     "    mov eax, " + (equality ? "1\n" : "0\n") +
                     done_label + ":\n";
+                temporary_stack_depth -= 8;
                 break;
             }
 
@@ -342,6 +358,7 @@ void CodeGenerator::generate_expression(
                   "    pop rax\n"
                 : "    mov r10d, eax\n"
                   "    pop rax\n";
+            temporary_stack_depth -= 8;
 
             if (expression.op == "+")
             {
@@ -495,11 +512,18 @@ void CodeGenerator::generate_expression(
 
 void CodeGenerator::generate_member_address(const Expression& expression)
 {
-    const std::string structure_type =
+    std::string structure_type =
         resolve_type(expression_type(*expression.left));
+    const bool pointer = is_pointer_type(structure_type);
+    if (pointer)
+    {
+        const size_t pointer_start = structure_type.find_first_of('*');
+        if (pointer_start != std::string::npos)
+            structure_type = structure_type.substr(0, pointer_start);
+    }
     auto structure = structs.find(structure_type);
     if (structure == structs.end())
-        throw std::runtime_error("Member access requires a struct");
+        throw std::runtime_error("Member access requires an object type");
 
     int field_offset = 0;
     bool found = false;
@@ -525,12 +549,22 @@ void CodeGenerator::generate_member_address(const Expression& expression)
             throw std::runtime_error(
                 "Unknown variable: " + expression.left->name
             );
-        output += "    lea rax, [rbp" +
-            std::to_string(variable->second + field_offset) + "]\n";
+        if (pointer)
+        {
+            generate_expression(*expression.left);
+            if (field_offset != 0)
+                output += "    add rax, " +
+                    std::to_string(field_offset) + "\n";
+        }
+        else
+            output += "    lea rax, [rbp" +
+                std::to_string(variable->second + field_offset) + "]\n";
     }
     else if (expression.left->type == Expression::Member)
     {
         generate_member_address(*expression.left);
+        if (is_pointer_type(expression_type(*expression.left)))
+            output += "    mov rax, qword [rax]\n";
         if (field_offset != 0)
             output += "    add rax, " + std::to_string(field_offset) + "\n";
     }
@@ -548,9 +582,11 @@ void CodeGenerator::generate_index_address(const Expression& expression)
 {
     generate_expression(*expression.left);
     output += "    push rax\n";
+    temporary_stack_depth += 8;
     generate_expression(*expression.right);
     output += "    movsxd r10, eax\n"
               "    pop rax\n";
+    temporary_stack_depth -= 8;
 
     const std::string type = expression_type(expression);
     const int element_size = is_pointer_type(type)
@@ -562,45 +598,110 @@ void CodeGenerator::generate_index_address(const Expression& expression)
 
 void CodeGenerator::generate_call(const Expression& expr)
 {
+    const std::string call_name = method_name(expr);
+    const bool is_method = call_name != expr.name;
+    const std::string receiver = is_method
+        ? expr.name.substr(0, expr.name.rfind('.'))
+        : "";
+    generate_call_to(call_name, expr.arguments, receiver);
+}
+
+void CodeGenerator::generate_call_to(
+    const std::string& name,
+    const std::vector<std::unique_ptr<Expression>>& arguments,
+    const std::string& receiver
+)
+{
     static const char* registers[] = {
         "rdi", "rsi", "rdx", "rcx", "r8", "r9"
     };
 
-    static const char* registers32[] = {
-        "edi", "esi", "edx", "ecx", "r8d", "r9d"
-    };
-
-    if (expr.arguments.size() > 6)
+    const size_t parameter_count =
+        arguments.size() + (receiver.empty() ? 0 : 1);
+    if (parameter_count > 6)
         throw std::runtime_error("Maximum of 6 arguments supported");
 
-    for (size_t i = 0; i < expr.arguments.size(); ++i)
+    const int padding =
+        (temporary_stack_depth + static_cast<int>(parameter_count) * 8) % 16
+            ? 8
+            : 0;
+    if (padding)
     {
-        const Expression& argument = *expr.arguments[i];
-
-        generate_expression(argument);
-
-        if (is_pointer_expression(argument))
-        {
-            output += "    mov " +
-                std::string(registers[i]) + ", rax\n";
-        }
-        else
-        {
-            output += "    mov " +
-                std::string(registers32[i]) + ", eax\n";
-        }
+        output += "    sub rsp, 8\n";
+        temporary_stack_depth += 8;
     }
 
-    const auto external = external_symbols.find(expr.name);
+    if (!receiver.empty())
+    {
+        const auto variable = variable_offsets.find(receiver);
+        if (variable == variable_offsets.end())
+            throw std::runtime_error("Unknown method receiver: " + receiver);
+        const std::string type = resolve_type(variable_types.at(receiver));
+        if (is_pointer_type(type))
+            output += "    mov rax, qword [rbp" +
+                std::to_string(variable->second) + "]\n";
+        else
+            output += "    lea rax, [rbp" +
+                std::to_string(variable->second) + "]\n";
+        output += "    push rax\n";
+        temporary_stack_depth += 8;
+    }
+
+    for (const auto& argument : arguments)
+    {
+        generate_expression(*argument);
+        output += "    push rax\n";
+        temporary_stack_depth += 8;
+    }
+
+    for (size_t i = 0; i < parameter_count; ++i)
+    {
+        const size_t stack_index = parameter_count - i - 1;
+        const size_t stack_offset = stack_index * 8;
+        output += "    mov " + std::string(registers[i]) +
+            ", qword [rsp+" + std::to_string(stack_offset) + "]\n";
+    }
+
+    const auto external = external_symbols.find(name);
     output += "    call " +
         (external == external_symbols.end()
-            ? function_symbol(expr.name)
+            ? function_symbol(name)
             : external->second);
 
-    if (external_functions.count(expr.name))
+    if (external_functions.count(name))
         output += " wrt ..plt";
 
     output += "\n";
+
+    const int cleanup = padding + static_cast<int>(parameter_count) * 8;
+    if (cleanup)
+    {
+        output += "    add rsp, " + std::to_string(cleanup) + "\n";
+        temporary_stack_depth -= cleanup;
+    }
+}
+
+std::string CodeGenerator::method_name(
+    const Expression& expression
+) const
+{
+    const size_t separator = expression.name.rfind('.');
+    if (separator == std::string::npos)
+        return expression.name;
+
+    const std::string receiver = expression.name.substr(0, separator);
+    if (receiver.find('.') != std::string::npos ||
+        !variable_types.count(receiver))
+        return expression.name;
+
+    std::string type = resolve_type(variable_types.at(receiver));
+    const size_t pointer = type.find_first_of('*');
+    if (pointer != std::string::npos)
+        type = type.substr(0, pointer);
+    if (!classes.count(type))
+        return expression.name;
+
+    return type + expression.name.substr(separator);
 }
 
 bool CodeGenerator::is_pointer_expression(
@@ -669,8 +770,11 @@ std::string CodeGenerator::expression_type(
         }
         case Expression::Member:
         {
-            const std::string structure_type =
+            std::string structure_type =
                 resolve_type(expression_type(*expression.left));
+            const size_t pointer = structure_type.find_first_of('*');
+            if (pointer != std::string::npos)
+                structure_type = structure_type.substr(0, pointer);
             auto structure = structs.find(structure_type);
             if (structure != structs.end())
             {
@@ -689,7 +793,7 @@ std::string CodeGenerator::expression_type(
             return expression_type(*expression.left);
         case Expression::Call:
         {
-            auto type = function_return_types.find(expression.name);
+            auto type = function_return_types.find(method_name(expression));
             return type == function_return_types.end()
                 ? ""
                 : resolve_type(type->second);
@@ -728,6 +832,38 @@ void CodeGenerator::generate_statement(
         case Statement::VariableDeclaration:
         case Statement::Assignment:
         {
+            if (statement.type == Statement::VariableDeclaration)
+            {
+                const std::string type =
+                    resolve_type(statement.declared_type);
+                auto class_definition = classes.find(type);
+                if (class_definition != classes.end())
+                {
+                    const int offset = variable_offsets.at(statement.name);
+                    const size_t storage_size = std::max<size_t>(
+                        1,
+                        class_definition->second->fields.size()
+                    );
+                    for (size_t i = 0; i < storage_size; ++i)
+                    {
+                        output +=
+                            "    mov qword [rbp" +
+                            std::to_string(offset +
+                                static_cast<int>(i * 8)) +
+                            "], 0\n";
+                    }
+
+                    const std::string constructor = type + ".init";
+                    if (function_return_types.count(constructor))
+                        generate_call_to(
+                            constructor,
+                            statement.constructor_arguments,
+                            statement.name
+                        );
+                    break;
+                }
+            }
+
             if (statement.expression)
                 generate_expression(*statement.expression);
             else
@@ -739,6 +875,7 @@ void CodeGenerator::generate_statement(
                  statement.target->type == Expression::Member))
             {
                 output += "    push rax\n";
+                temporary_stack_depth += 8;
                 if (statement.target->type == Expression::Index)
                     generate_index_address(*statement.target);
                 else if (statement.target->type == Expression::Member)
@@ -747,6 +884,7 @@ void CodeGenerator::generate_statement(
                     generate_expression(*statement.target->left);
                 output += "    mov r10, rax\n"
                           "    pop rax\n";
+                temporary_stack_depth -= 8;
                 const std::string target_type =
                     expression_type(*statement.target);
                 if (is_pointer_type(target_type))
@@ -890,15 +1028,23 @@ void CodeGenerator::generate_statements(
 
 void CodeGenerator::generate_function(
     const Function& function,
-    const std::string& name
+    const std::string& name,
+    const std::string& self_type
 )
 {
     variable_offsets.clear();
     variable_types.clear();
     loop_labels.clear();
     stack_size = 0;
+    temporary_stack_depth = 0;
 
     // Allocate stack slots for parameters first.
+    if (!self_type.empty())
+    {
+        stack_size += 8;
+        variable_offsets["self"] = -stack_size;
+        variable_types["self"] = self_type;
+    }
     for (const auto& parameter : function.parameter_names)
     {
         stack_size += 8;
@@ -937,22 +1083,28 @@ void CodeGenerator::generate_function(
     };
 
     // Save incoming parameters to their stack slots.
+    if (!self_type.empty())
+        output +=
+            "    mov qword [rbp" +
+            std::to_string(variable_offsets.at("self")) + "], rdi\n";
+
     for (size_t i = 0; i < function.parameter_names.size(); ++i)
     {
         int offset = variable_offsets.at(
             function.parameter_names[i]
         );
+        const size_t register_index = i + (self_type.empty() ? 0 : 1);
 
         if (is_pointer_type(function.parameter_types[i]))
             output +=
                 "    mov qword [rbp" +
                 std::to_string(offset) + "], " +
-                parameter_registers64[i] + "\n";
+                parameter_registers64[register_index] + "\n";
         else
             output +=
                 "    mov dword [rbp" +
                 std::to_string(offset) + "], " +
-                parameter_registers[i] + "\n";
+                parameter_registers[register_index] + "\n";
     }
 
     generate_statements(function.body);
@@ -971,13 +1123,24 @@ std::string CodeGenerator::generate(const Program& program)
     function_return_types.clear();
     typedefs.clear();
     structs.clear();
+    classes.clear();
 
     for (const auto& definition : program.typedefs)
         typedefs[definition.name] = definition.target_type;
     for (const auto& definition : program.structs)
         structs[definition.name] = definition;
     for (const auto& definition : program.classes)
-        structs[definition.name] = definition;
+    {
+        classes[definition.name] = &definition;
+        structs[definition.name] = {
+            definition.name,
+            definition.fields
+        };
+        for (const auto& method : definition.methods)
+            function_return_types[
+                definition.name + "." + method.name
+            ] = method.return_type;
+    }
     for (const auto& name_space : program.namespaces)
     {
         for (const auto& definition : name_space.typedefs)
@@ -991,9 +1154,17 @@ std::string CodeGenerator::generate(const Program& program)
         }
         for (const auto& definition : name_space.classes)
         {
-            StructDefinition scoped = definition;
-            scoped.name = name_space.name + "." + definition.name;
-            structs[scoped.name] = std::move(scoped);
+            const std::string class_name =
+                name_space.name + "." + definition.name;
+            classes[class_name] = &definition;
+            structs[class_name] = {
+                class_name,
+                definition.fields
+            };
+            for (const auto& method : definition.methods)
+                function_return_types[
+                    class_name + "." + method.name
+                ] = method.return_type;
         }
     }
 
@@ -1032,6 +1203,13 @@ std::string CodeGenerator::generate(const Program& program)
     for (const auto& name_space : program.namespaces)
         for (const auto& function : name_space.functions)
             collect_inline_c_statements(function.body);
+    for (const auto& definition : program.classes)
+        for (const auto& method : definition.methods)
+            collect_inline_c_statements(method.body);
+    for (const auto& name_space : program.namespaces)
+        for (const auto& definition : name_space.classes)
+            for (const auto& method : definition.methods)
+                collect_inline_c_statements(method.body);
     c_counter = 0;
 
     // External symbols.
@@ -1096,6 +1274,35 @@ std::string CodeGenerator::generate(const Program& program)
                 name_space.name + "." + function.name
             );
             output += "\n";
+        }
+    }
+    for (const auto& definition : program.classes)
+    {
+        for (const auto& method : definition.methods)
+        {
+            generate_function(
+                method,
+                definition.name + "." + method.name,
+                definition.name + "*"
+            );
+            output += "\n";
+        }
+    }
+    for (const auto& name_space : program.namespaces)
+    {
+        for (const auto& definition : name_space.classes)
+        {
+            const std::string class_name =
+                name_space.name + "." + definition.name;
+            for (const auto& method : definition.methods)
+            {
+                generate_function(
+                    method,
+                    class_name + "." + method.name,
+                    class_name + "*"
+                );
+                output += "\n";
+            }
         }
     }
 

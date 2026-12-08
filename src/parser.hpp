@@ -22,7 +22,7 @@ private:
     std::string parse_type();
     Typedef parse_typedef();
     StructDefinition parse_struct();
-    StructDefinition parse_class();
+    ClassDefinition parse_class();
     NamespaceDefinition parse_namespace();
 
     ExternalFunction parse_external();
@@ -39,6 +39,7 @@ private:
     std::unique_ptr<Expression> parse_postfix();
     std::unique_ptr<Expression> parse_primary();
     std::unique_ptr<Expression> parse_call();
+    std::vector<std::unique_ptr<Expression>> parse_arguments();
     std::unique_ptr<Expression> parse_additive();
     std::unique_ptr<Expression> parse_multiplicative();
     std::unique_ptr<Expression> parse_power();

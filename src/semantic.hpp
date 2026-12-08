@@ -20,13 +20,18 @@ private:
     std::unordered_map<std::string, ExternalFunction> externals;
     std::unordered_map<std::string, std::string> typedefs;
     std::unordered_map<std::string, StructDefinition> structs;
+    std::unordered_map<std::string, const ClassDefinition*> classes;
     std::unordered_map<std::string, std::string> user_functions;
     std::unordered_map<std::string, int> variable_offsets;
     std::unordered_map<std::string, std::string> variable_types;
     std::unordered_map<std::string, std::vector<std::string>>
     user_function_parameters;
 
-    bool analyze_function(const Function& function, const std::string& name);
+    bool analyze_function(
+        const Function& function,
+        const std::string& name,
+        const std::string& self_type
+    );
 
     bool analyze_statements(
         const std::vector<Statement>& statements,
@@ -45,4 +50,6 @@ private:
     std::string resolve_type(const std::string& type) const;
     bool is_known_type(const std::string& type) const;
     bool is_struct_type(const std::string& type) const;
+    bool is_class_type(const std::string& type) const;
+    std::string method_name(const Expression& expression) const;
 };

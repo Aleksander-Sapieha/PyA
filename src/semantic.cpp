@@ -14,13 +14,15 @@ bool SemanticAnalyzer::analyze(const Program& program)
     externals.clear();
     typedefs.clear();
     structs.clear();
+    classes.clear();
     user_functions.clear();
     user_function_parameters.clear();
     variable_types.clear();
 
     auto add_struct = [this](const StructDefinition& definition,
                              const std::string& name) {
-        if (structs.count(name) || typedefs.count(name) ||
+        if (structs.count(name) || classes.count(name) ||
+            typedefs.count(name) ||
             name == "int" || name == "char" || name == "str")
         {
             error_message = "Duplicate type: " + name;
@@ -40,8 +42,14 @@ bool SemanticAnalyzer::analyze(const Program& program)
 
     for (const auto& definition : program.classes)
     {
-        if (!add_struct(definition, definition.name))
+        if (structs.count(definition.name) || typedefs.count(definition.name) ||
+            classes.count(definition.name) || definition.name == "int" ||
+            definition.name == "char" || definition.name == "str")
+        {
+            error_message = "Duplicate type: " + definition.name;
             return false;
+        }
+        classes.emplace(definition.name, &definition);
     }
 
     for (const auto& name_space : program.namespaces)
@@ -51,14 +59,24 @@ bool SemanticAnalyzer::analyze(const Program& program)
                             name_space.name + "." + definition.name))
                 return false;
         for (const auto& definition : name_space.classes)
-            if (!add_struct(definition,
-                            name_space.name + "." + definition.name))
+        {
+            const std::string name =
+                name_space.name + "." + definition.name;
+            if (structs.count(name) || typedefs.count(name) ||
+                classes.count(name) || name == "int" || name == "char" ||
+                name == "str")
+            {
+                error_message = "Duplicate type: " + name;
                 return false;
+            }
+            classes.emplace(name, &definition);
+        }
     }
 
     auto add_typedef = [this](const Typedef& definition,
                               const std::string& name) {
         if (typedefs.count(name) || structs.count(name) ||
+            classes.count(name) ||
             name == "int" || name == "char" || name == "str")
         {
             error_message = "Duplicate type: " + name;
@@ -109,12 +127,48 @@ bool SemanticAnalyzer::analyze(const Program& program)
                     "Unknown field type " + field.type + " in struct " + name;
                 return false;
             }
-            if (is_struct_type(field.type))
+            if (is_struct_type(field.type) || is_class_type(field.type))
             {
                 error_message =
-                    "Struct fields cannot contain structs by value: " + name;
+                    "Struct fields cannot contain objects by value: " + name;
                 return false;
             }
+        }
+    }
+    for (const auto& [name, class_definition] : classes)
+    {
+        std::unordered_map<std::string, bool> member_names;
+        for (const auto& field : class_definition->fields)
+        {
+            if (member_names.count(field.name))
+            {
+                error_message =
+                    "Duplicate member " + field.name + " in class " + name;
+                return false;
+            }
+            member_names[field.name] = true;
+            if (!is_known_type(field.type))
+            {
+                error_message =
+                    "Unknown field type " + field.type + " in class " + name;
+                return false;
+            }
+            if (is_struct_type(field.type) || is_class_type(field.type))
+            {
+                error_message =
+                    "Class fields cannot contain objects by value: " + name;
+                return false;
+            }
+        }
+        for (const auto& method : class_definition->methods)
+        {
+            if (member_names.count(method.name))
+            {
+                error_message =
+                    "Duplicate member " + method.name + " in class " + name;
+                return false;
+            }
+            member_names[method.name] = true;
         }
     }
 
@@ -141,9 +195,15 @@ bool SemanticAnalyzer::analyze(const Program& program)
             error_message = "Unknown return type in: " + external.name;
             return false;
         }
+        if (is_class_type(external.return_type))
+        {
+            error_message = "Invalid return type in: " + external.name;
+            return false;
+        }
         for (const auto& type : external.parameter_types)
         {
-            if (!is_known_type(type) || is_struct_type(type))
+            if (!is_known_type(type) || is_struct_type(type) ||
+                is_class_type(type))
             {
                 error_message =
                     "Invalid parameter type in: " + external.name;
@@ -168,7 +228,8 @@ bool SemanticAnalyzer::analyze(const Program& program)
     }
 
     auto add_function = [this](const Function& function,
-                               const std::string& name) {
+                               const std::string& name,
+                               const std::string& self_type) {
         if (externals.count(name) || user_functions.count(name))
         {
             error_message = "Duplicate function: " + name;
@@ -182,39 +243,39 @@ bool SemanticAnalyzer::analyze(const Program& program)
             return false;
         }
         if (!is_known_type(function.return_type) ||
-            is_struct_type(function.return_type))
+            is_struct_type(function.return_type) ||
+            is_class_type(function.return_type))
         {
             error_message = "Invalid return type in: " + name;
             return false;
         }
         for (const auto& type : function.parameter_types)
         {
-            if (!is_known_type(type) || is_struct_type(type))
+            if (!is_known_type(type) || is_struct_type(type) ||
+                is_class_type(type))
             {
                 error_message = "Invalid parameter type in: " + name;
                 return false;
             }
         }
 
-        if (function.parameter_types.size() > 6)
+        if (function.parameter_types.size() + (self_type.empty() ? 0 : 1) > 6)
         {
             error_message = "Maximum of 6 parameters supported in: " + name;
             return false;
         }
 
         user_functions.emplace(name, resolve_type(function.return_type));
-        user_function_parameters.emplace(
-            name,
-            [&]() {
-                std::vector<std::string> types;
-                for (const auto& type : function.parameter_types)
-                    types.push_back(resolve_type(type));
-                return types;
-            }()
-        );
+        std::vector<std::string> types;
+        if (!self_type.empty())
+            types.push_back(resolve_type(self_type));
+        for (const auto& type : function.parameter_types)
+            types.push_back(resolve_type(type));
+        user_function_parameters.emplace(name, std::move(types));
         return true;
     };
     std::vector<std::pair<const Function*, std::string>> functions;
+    std::unordered_map<std::string, std::string> function_self_types;
     for (const auto& function : program.functions)
         functions.emplace_back(&function, function.name);
     for (const auto& name_space : program.namespaces)
@@ -225,11 +286,39 @@ bool SemanticAnalyzer::analyze(const Program& program)
             );
 
     for (const auto& [function, name] : functions)
-        if (!add_function(*function, name))
+        if (!add_function(*function, name, ""))
             return false;
+    auto register_class_methods = [&](const ClassDefinition& definition,
+                                      const std::string& class_name) {
+        for (const auto& method : definition.methods)
+        {
+            const std::string name = class_name + "." + method.name;
+            if (!add_function(method, name, class_name + "*"))
+                return false;
+            functions.emplace_back(&method, name);
+            function_self_types.emplace(name, class_name + "*");
+        }
+        return true;
+    };
+    for (const auto& definition : program.classes)
+        if (!register_class_methods(definition, definition.name))
+            return false;
+    for (const auto& name_space : program.namespaces)
+        for (const auto& definition : name_space.classes)
+            if (!register_class_methods(
+                    definition,
+                    name_space.name + "." + definition.name
+                ))
+                return false;
 
     for (const auto& [function, name] : functions)
-        if (!analyze_function(*function, name))
+        if (!analyze_function(
+                *function,
+                name,
+                function_self_types.count(name)
+                    ? function_self_types.at(name)
+                    : ""
+            ))
             return false;
 
     return true;
@@ -237,13 +326,20 @@ bool SemanticAnalyzer::analyze(const Program& program)
 
 bool SemanticAnalyzer::analyze_function(
     const Function& function,
-    const std::string& name
+    const std::string& name,
+    const std::string& self_type
 )
 {
     variable_offsets.clear();
     variable_types.clear();
     current_return_type = function.return_type;
     current_function_name = name;
+
+    if (!self_type.empty())
+    {
+        variable_offsets["self"] = 1;
+        variable_types["self"] = resolve_type(self_type);
+    }
 
     for (size_t i = 0; i < function.parameter_names.size(); ++i)
     {
@@ -310,11 +406,77 @@ bool SemanticAnalyzer::analyze_statements(
                         "Struct variables cannot be initialized by value";
                     return false;
                 }
-                if (!statement.expression &&
-                    !is_struct_type(statement.declared_type))
+                if (statement.expression &&
+                    is_class_type(statement.declared_type))
                 {
                     error_message =
-                        "Only struct variables may be declared without an initializer";
+                        "Class objects cannot be initialized by value";
+                    return false;
+                }
+                if (!statement.constructor_arguments.empty() &&
+                    !is_class_type(statement.declared_type))
+                {
+                    error_message =
+                        "Constructor arguments require a class variable";
+                    return false;
+                }
+                if (is_class_type(statement.declared_type))
+                {
+                    const std::string class_name =
+                        resolve_type(statement.declared_type);
+                    const std::string constructor = class_name + ".init";
+                    auto constructor_parameters =
+                        user_function_parameters.find(constructor);
+                    if (constructor_parameters == user_function_parameters.end())
+                    {
+                        if (!statement.constructor_arguments.empty())
+                        {
+                            error_message =
+                                "Class has no constructor: " + class_name;
+                            return false;
+                        }
+                    }
+                    else
+                    {
+                        const auto& parameter_types =
+                            constructor_parameters->second;
+                        if (statement.constructor_arguments.size() + 1 !=
+                            parameter_types.size())
+                        {
+                            error_message =
+                                "Incorrect constructor argument count for: " +
+                                class_name;
+                            return false;
+                        }
+                        for (size_t i = 0;
+                             i < statement.constructor_arguments.size();
+                             ++i)
+                        {
+                            const Expression& argument =
+                                *statement.constructor_arguments[i];
+                            if (!analyze_expression(argument))
+                                return false;
+                            if (!types_compatible(
+                                    parameter_types[i + 1],
+                                    expression_type(argument)
+                                ))
+                            {
+                                error_message =
+                                    "Constructor argument " +
+                                    std::to_string(i + 1) + " of " +
+                                    class_name + " must be " +
+                                    parameter_types[i + 1];
+                                return false;
+                            }
+                        }
+                    }
+                }
+                if (!statement.expression &&
+                    !is_struct_type(statement.declared_type) &&
+                    !is_class_type(statement.declared_type))
+                {
+                    error_message =
+                        "Only struct or class variables may be declared without an initializer";
                     return false;
                 }
 
@@ -367,7 +529,9 @@ bool SemanticAnalyzer::analyze_statements(
                     return false;
                 }
                 if (is_struct_type(expression_type(*statement.target)) ||
-                    is_struct_type(expression_type(*statement.expression)))
+                    is_struct_type(expression_type(*statement.expression)) ||
+                    is_class_type(expression_type(*statement.target)) ||
+                    is_class_type(expression_type(*statement.expression)))
                 {
                     error_message =
                         "Struct values cannot be copied by value";
@@ -646,22 +810,30 @@ bool SemanticAnalyzer::analyze_expression(
         {
             if (!analyze_expression(*expression.left))
                 return false;
-            const std::string type = resolve_type(
+            std::string type = resolve_type(
                 expression_type(*expression.left)
             );
+            const size_t pointer = type.find_first_of('*');
+            if (pointer != std::string::npos)
+                type = type.substr(0, pointer);
             auto structure = structs.find(type);
-            if (structure == structs.end())
+            const auto class_definition = classes.find(type);
+            if (structure == structs.end() &&
+                class_definition == classes.end())
             {
-                error_message = "Cannot access member of non-struct type " + type;
+                error_message = "Cannot access member of non-object type " + type;
                 return false;
             }
-            for (const auto& field : structure->second.fields)
+            const auto& fields = structure != structs.end()
+                ? structure->second.fields
+                : class_definition->second->fields;
+            for (const auto& field : fields)
             {
                 if (field.name == expression.name)
                     return true;
             }
             error_message =
-                "Unknown field " + expression.name + " in struct " + type;
+                "Unknown field " + expression.name + " in type " + type;
             return false;
         }
 
@@ -676,8 +848,11 @@ bool SemanticAnalyzer::analyze_call(
     const Expression& expression
 )
 {
+    const std::string call_name = method_name(expression);
+    const bool is_method_call = call_name != expression.name;
+
     // Check external functions first.
-    auto external = externals.find(expression.name);
+    auto external = externals.find(call_name);
 
     if (external != externals.end())
     {
@@ -720,17 +895,19 @@ bool SemanticAnalyzer::analyze_call(
         return true;
     }
 
-    auto user_function = user_functions.find(expression.name);
+    auto user_function = user_functions.find(call_name);
 
     if (user_function != user_functions.end())
     {
         const auto& parameter_types =
-            user_function_parameters.at(expression.name);
+            user_function_parameters.at(call_name);
+        const size_t first_argument = is_method_call ? 1 : 0;
 
-        if (expression.arguments.size() != parameter_types.size())
+        if (expression.arguments.size() + first_argument !=
+            parameter_types.size())
         {
             error_message =
-                "Incorrect argument count for: " + expression.name;
+                "Incorrect argument count for: " + call_name;
             return false;
         }
 
@@ -742,12 +919,15 @@ bool SemanticAnalyzer::analyze_call(
                 return false;
 
             const std::string actual_type = expression_type(argument);
-            if (!types_compatible(parameter_types[i], actual_type))
+            if (!types_compatible(
+                    parameter_types[i + first_argument],
+                    actual_type
+                ))
             {
                 error_message =
                     "Argument " + std::to_string(i + 1) +
-                    " of " + expression.name + " must be " +
-                    parameter_types[i];
+                    " of " + call_name + " must be " +
+                    parameter_types[i + first_argument];
                 return false;
             }
         }
@@ -756,7 +936,7 @@ bool SemanticAnalyzer::analyze_call(
     }
 
     error_message =
-        "Unknown function: " + expression.name;
+    "Unknown function: " + call_name;
 
     return false;
 }
@@ -805,9 +985,12 @@ std::string SemanticAnalyzer::expression_type(
         }
         case Expression::Member:
         {
-            const std::string type = resolve_type(
+            std::string type = resolve_type(
                 expression_type(*expression.left)
             );
+            const size_t pointer = type.find_first_of('*');
+            if (pointer != std::string::npos)
+                type = type.substr(0, pointer);
             auto structure = structs.find(type);
             if (structure != structs.end())
             {
@@ -817,14 +1000,24 @@ std::string SemanticAnalyzer::expression_type(
                         return resolve_type(field.type);
                 }
             }
+            auto class_definition = classes.find(type);
+            if (class_definition != classes.end())
+            {
+                for (const auto& field : class_definition->second->fields)
+                {
+                    if (field.name == expression.name)
+                        return resolve_type(field.type);
+                }
+            }
             return "";
         }
         case Expression::Call:
         {
-            auto external = externals.find(expression.name);
+            const std::string call_name = method_name(expression);
+            auto external = externals.find(call_name);
             if (external != externals.end())
                 return external->second.return_type;
-            auto function = user_functions.find(expression.name);
+            auto function = user_functions.find(call_name);
             return function == user_functions.end() ? "" : function->second;
         }
     }
@@ -898,10 +1091,39 @@ bool SemanticAnalyzer::is_known_type(const std::string& type) const
         return false;
     size_t end = resolved.find_first_of('*');
     const std::string base = resolved.substr(0, end);
-    return base == "int" || base == "char" || structs.count(base) != 0;
+    return base == "int" || base == "char" || structs.count(base) != 0 ||
+        classes.count(base) != 0;
 }
 
 bool SemanticAnalyzer::is_struct_type(const std::string& type) const
 {
     return structs.count(resolve_type(type)) != 0;
+}
+
+bool SemanticAnalyzer::is_class_type(const std::string& type) const
+{
+    return classes.count(resolve_type(type)) != 0;
+}
+
+std::string SemanticAnalyzer::method_name(
+    const Expression& expression
+) const
+{
+    const size_t separator = expression.name.rfind('.');
+    if (separator == std::string::npos)
+        return expression.name;
+
+    const std::string receiver = expression.name.substr(0, separator);
+    if (receiver.find('.') != std::string::npos ||
+        !variable_types.count(receiver))
+        return expression.name;
+
+    std::string type = resolve_type(variable_types.at(receiver));
+    const size_t pointer = type.find_first_of('*');
+    if (pointer != std::string::npos)
+        type = type.substr(0, pointer);
+    if (!classes.count(type))
+        return expression.name;
+
+    return type + expression.name.substr(separator);
 }
