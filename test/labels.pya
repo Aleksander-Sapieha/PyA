@@ -1,0 +1,43 @@
+def test_simple_label() -> int:
+    int x = 0
+    label start:
+    x = x + 1
+    if x < 3:
+        goto start
+    return x
+
+def test_countdown() -> int:
+    int n = 5
+    label loop:
+    if n <= 0:
+        goto done
+    n = n - 1
+    goto loop
+    label done:
+    return n
+
+def test_forward_jump() -> int:
+    int result = 0
+    goto skip
+    result = 100
+    label skip:
+    result = result + 42
+    return result
+
+def test_nested_loops() -> int:
+    int i = 0
+    int j = 0
+    label outer:
+    if i >= 2:
+        goto end
+    j = 0
+    label inner:
+    if j >= 3:
+        goto next_i
+    j = j + 1
+    goto inner
+    label next_i:
+    i = i + 1
+    goto outer
+    label end:
+    return i * 10 + j

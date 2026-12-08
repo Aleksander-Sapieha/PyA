@@ -1,0 +1,18 @@
+def count_to_three() -> int:
+    int x = 0
+    label start:
+    x = x + 1
+    if x < 3:
+        goto start
+    return x
+
+def find_first_negative(int a, int b, int c) -> int:
+    if a < 0:
+        goto found
+    if b < 0:
+        goto found
+    if c < 0:
+        goto found
+    return -1
+    label found:
+    return 0

@@ -64,6 +64,8 @@ struct Statement {
         Continue,
         Assembly,
         C11,
+        Label,
+        Goto,
     };
 
     Type type;

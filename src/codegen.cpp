@@ -1015,6 +1015,18 @@ void CodeGenerator::generate_statement(
 
             break;
         }
+
+        case Statement::Label:
+        {
+            output += ".L" + statement.name + ":\n";
+            break;
+        }
+
+        case Statement::Goto:
+        {
+            output += "    jmp .L" + statement.name + "\n";
+            break;
+        }
     }
 }
 

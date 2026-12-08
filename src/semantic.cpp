@@ -668,6 +668,19 @@ bool SemanticAnalyzer::analyze_statements(
                 }
                 break;
             }
+
+            case Statement::Label:
+            {
+                // Labels are valid; no semantic checks needed
+                break;
+            }
+
+            case Statement::Goto:
+            {
+                // Goto statements are valid; no semantic checks needed
+                // Note: We could add label existence validation here
+                break;
+            }
         }
     }
 

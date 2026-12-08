@@ -405,6 +405,40 @@ Statement Parser::parse_statement()
     if (current().type == TokenType::C11)
         return parse_ansic();
 
+    if (current().type == TokenType::Identifier)
+    {
+        if (current().value == "label")
+        {
+            advance();
+            Statement statement;
+            statement.type = Statement::Label;
+            
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error("Expected label name");
+            
+            statement.name = advance().value;
+            expect(TokenType::Colon);
+            expect(TokenType::Newline);
+            
+            return statement;
+        }
+
+        if (current().value == "goto")
+        {
+            advance();
+            Statement statement;
+            statement.type = Statement::Goto;
+            
+            if (current().type != TokenType::Identifier)
+                throw std::runtime_error("Expected label name after goto");
+            
+            statement.name = advance().value;
+            expect(TokenType::Newline);
+            
+            return statement;
+        }
+    }
+
     bool identifier_type_declaration = false;
     if (current().type == TokenType::Identifier)
     {
