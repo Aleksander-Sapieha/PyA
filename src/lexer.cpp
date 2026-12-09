@@ -326,6 +326,9 @@ namespace
     {
         MacroMap macros;
         std::string result;
+        std::vector<bool> conditional_active;
+        std::vector<bool> conditional_taken;
+        bool processing = true;
 
         size_t line_start = 0;
         while (line_start < source.size())
@@ -357,7 +360,95 @@ namespace
                 const std::string directive_name =
                     line.substr(keyword, keyword_end - keyword);
 
-                if (directive_name == "define")
+                if (directive_name == "ifdef" ||
+                    directive_name == "ifndef")
+                {
+                    size_t position = keyword_end;
+                    while (position < line.size() &&
+                           std::isspace(static_cast<unsigned char>(line[position])))
+                        ++position;
+                    size_t name_end = position;
+                    while (name_end < line.size() &&
+                           is_identifier_part(line[name_end]))
+                        ++name_end;
+                    const std::string name =
+                        line.substr(position, name_end - position);
+                    if (name.empty())
+                        throw std::runtime_error(
+                            "Expected macro name after #" + directive_name
+                        );
+
+                    const bool parent_active =
+                        conditional_active.empty()
+                            ? true
+                            : conditional_active.back();
+                    const bool macro_defined = macros.count(name) != 0;
+                    const bool taken =
+                        parent_active &&
+                        (directive_name == "ifdef"
+                            ? macro_defined
+                            : !macro_defined);
+
+                    conditional_active.push_back(taken);
+                    conditional_taken.push_back(taken);
+                    processing = taken;
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "else")
+                {
+                    if (conditional_active.empty())
+                        throw std::runtime_error(
+                            "#else without matching #if"
+                        );
+
+                    const bool parent_active =
+                        conditional_active.size() == 1
+                            ? true
+                            : conditional_active[conditional_active.size() - 2];
+                    const bool taken =
+                        parent_active &&
+                        !conditional_taken.back();
+
+                    conditional_taken.back() = true;
+                    conditional_active.back() = taken;
+                    processing = taken;
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "endif")
+                {
+                    if (conditional_active.empty())
+                        throw std::runtime_error(
+                            "#endif without matching #if"
+                        );
+
+                    conditional_active.pop_back();
+                    conditional_taken.pop_back();
+                    processing =
+                        conditional_active.empty()
+                            ? true
+                            : conditional_active.back();
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (!processing)
+                {
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "define")
                 {
                     size_t position = keyword_end;
                     while (position < line.size() &&

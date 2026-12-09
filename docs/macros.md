@@ -40,3 +40,24 @@ Remove a previously defined macro with `#undef`:
 #define TEMP 10
 #undef TEMP
 ```
+
+## Conditional compilation
+
+Use `#ifdef` and `#ifndef` to compile source only when a macro is defined or
+not defined. Every conditional block ends with `#endif`; `#else` is optional.
+
+```pya
+#define DEBUG
+
+#ifdef DEBUG
+def debug_enabled() -> int:
+    return 1
+#else
+def debug_enabled() -> int:
+    return 0
+#endif
+
+#ifndef RELEASE
+int mode = 1
+#endif
+```
