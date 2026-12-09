@@ -24,3 +24,9 @@ namespace random:
                 and dword $(value), 0x7fffffff
             .done:
         return value
+
+    def next_range(int min, int max) -> int:
+        int value = next()
+        if value == -1:
+            return -1
+        return min + value % (max - min + 1)

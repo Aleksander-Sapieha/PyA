@@ -1,6 +1,6 @@
 
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -O2
+CXXFLAGS = -std=c++26 -Wall -Wextra -O2
 
 PREFIX ?= /usr/local
 PYA_STDLIB_DIR = $(PREFIX)/lib/pya
