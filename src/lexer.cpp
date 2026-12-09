@@ -1,9 +1,576 @@
 #include "lexer.hpp"
 
 #include <cctype>
+#include <unordered_map>
+#include <unordered_set>
 #include <stdexcept>
 #include <vector>
-#include <stdexcept>
+
+namespace
+{
+    struct Macro
+    {
+        std::vector<std::string> parameters;
+        std::string replacement;
+        bool function_like = false;
+    };
+
+    using MacroMap = std::unordered_map<std::string, Macro>;
+
+    bool is_identifier_start(char c)
+    {
+        return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+    }
+
+    bool is_identifier_part(char c)
+    {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    }
+
+    std::string trim(const std::string& text)
+    {
+        size_t start = 0;
+        while (start < text.size() &&
+               std::isspace(static_cast<unsigned char>(text[start])))
+            ++start;
+
+        size_t end = text.size();
+        while (end > start &&
+               std::isspace(static_cast<unsigned char>(text[end - 1])))
+            --end;
+
+        return text.substr(start, end - start);
+    }
+
+    bool split_macro_arguments(
+        const std::string& text,
+        size_t open,
+        std::vector<std::string>& arguments,
+        size_t& close
+    )
+    {
+        arguments.clear();
+        close = text.size();
+
+        int parens = 1;
+        int brackets = 0;
+        char quote = 0;
+        size_t argument_start = open + 1;
+
+        for (size_t i = open + 1; i < text.size(); ++i)
+        {
+            char c = text[i];
+
+            if (quote)
+            {
+                if (c == '\\' && i + 1 < text.size())
+                    ++i;
+                else if (c == quote)
+                    quote = 0;
+                continue;
+            }
+
+            if (c == '"' || c == '\'')
+            {
+                quote = c;
+                continue;
+            }
+            if (c == '(')
+                ++parens;
+            else if (c == ')')
+            {
+                --parens;
+                if (parens == 0)
+                {
+                    if (brackets != 0)
+                        return false;
+                    arguments.push_back(
+                        trim(text.substr(argument_start, i - argument_start))
+                    );
+                    close = i;
+                    return true;
+                }
+            }
+            else if (c == '[')
+                ++brackets;
+            else if (c == ']')
+                --brackets;
+            else if (c == ',' && parens == 1 && brackets == 0)
+            {
+                arguments.push_back(
+                    trim(text.substr(argument_start, i - argument_start))
+                );
+                argument_start = i + 1;
+            }
+        }
+
+        return false;
+    }
+
+    std::string expand_macros(
+        const std::string& text,
+        const MacroMap& macros,
+        std::unordered_set<std::string>& active,
+        size_t depth
+    );
+
+    std::string substitute_parameters(
+        const std::string& replacement,
+        const std::vector<std::string>& parameters,
+        const std::vector<std::string>& arguments,
+        const MacroMap& macros,
+        std::unordered_set<std::string>& active,
+        size_t depth
+    )
+    {
+        std::string result;
+
+        for (size_t i = 0; i < replacement.size();)
+        {
+            char c = replacement[i];
+            if (c == '"' || c == '\'')
+            {
+                char quote = c;
+                size_t start = i++;
+                while (i < replacement.size())
+                {
+                    if (replacement[i] == '\\' && i + 1 < replacement.size())
+                    {
+                        i += 2;
+                    }
+                    else
+                    {
+                        if (replacement[i++] == quote)
+                            break;
+                    }
+                }
+                result.append(replacement, start, i - start);
+                continue;
+            }
+
+            if (is_identifier_start(c))
+            {
+                size_t start = i++;
+                while (i < replacement.size() &&
+                       is_identifier_part(replacement[i]))
+                    ++i;
+
+                const std::string name =
+                    replacement.substr(start, i - start);
+                bool substituted = false;
+                for (size_t parameter = 0;
+                     parameter < parameters.size();
+                     ++parameter)
+                {
+                    if (name == parameters[parameter])
+                    {
+                        if (parameter < arguments.size())
+                        {
+                            result += expand_macros(
+                                arguments[parameter],
+                                macros,
+                                active,
+                                depth + 1
+                            );
+                        }
+                        substituted = true;
+                        break;
+                    }
+                }
+
+                if (!substituted)
+                    result += name;
+                continue;
+            }
+
+            result += c;
+            ++i;
+        }
+
+        return result;
+    }
+
+    std::string expand_macros(
+        const std::string& text,
+        const MacroMap& macros,
+        std::unordered_set<std::string>& active,
+        size_t depth
+    )
+    {
+        if (depth > 64)
+            throw std::runtime_error("Macro expansion is too deeply nested");
+
+        std::string result;
+
+        for (size_t i = 0; i < text.size();)
+        {
+            char c = text[i];
+
+            if (c == '"' || c == '\'')
+            {
+                char quote = c;
+                size_t start = i++;
+                while (i < text.size())
+                {
+                    if (text[i] == '\\' && i + 1 < text.size())
+                    {
+                        i += 2;
+                    }
+                    else
+                    {
+                        if (text[i++] == quote)
+                            break;
+                    }
+                }
+                result.append(text, start, i - start);
+                continue;
+            }
+
+            if (c == '#')
+            {
+                size_t line_end = i;
+                while (line_end < text.size() && text[line_end] != '\n')
+                    ++line_end;
+                result.append(text, i, line_end - i);
+                i = line_end;
+                continue;
+            }
+
+            if (!is_identifier_start(c))
+            {
+                result += c;
+                ++i;
+                continue;
+            }
+
+            size_t start = i++;
+            while (i < text.size() && is_identifier_part(text[i]))
+                ++i;
+            const std::string name = text.substr(start, i - start);
+
+            const auto macro_it = macros.find(name);
+            if (macro_it == macros.end() || active.count(name))
+            {
+                result += name;
+                continue;
+            }
+
+            const Macro& macro = macro_it->second;
+            if (!macro.function_like)
+            {
+                active.insert(name);
+                result += expand_macros(
+                    macro.replacement,
+                    macros,
+                    active,
+                    depth + 1
+                );
+                active.erase(name);
+                continue;
+            }
+
+            size_t lookahead = i;
+            while (lookahead < text.size() &&
+                   std::isspace(static_cast<unsigned char>(text[lookahead])))
+                ++lookahead;
+            if (lookahead >= text.size() || text[lookahead] != '(')
+            {
+                result += name;
+                continue;
+            }
+
+            std::vector<std::string> arguments;
+            size_t close;
+            if (!split_macro_arguments(text, lookahead, arguments, close))
+            {
+                result += name;
+                continue;
+            }
+
+            if (arguments.size() == 1 &&
+                arguments[0].empty() &&
+                macro.parameters.empty())
+            {
+                arguments.clear();
+            }
+            if (arguments.size() != macro.parameters.size())
+                throw std::runtime_error(
+                    "Macro '" + name + "' expects " +
+                    std::to_string(macro.parameters.size()) +
+                    " argument(s), got " +
+                    std::to_string(arguments.size())
+                );
+
+            active.insert(name);
+            result += expand_macros(
+                substitute_parameters(
+                    macro.replacement,
+                    macro.parameters,
+                    arguments,
+                    macros,
+                    active,
+                    depth
+                ),
+                macros,
+                active,
+                depth + 1
+            );
+            active.erase(name);
+            i = close + 1;
+        }
+
+        return result;
+    }
+
+    std::string preprocess_macros(const std::string& source)
+    {
+        MacroMap macros;
+        std::string result;
+        std::vector<bool> conditional_active;
+        std::vector<bool> conditional_taken;
+        bool processing = true;
+
+        size_t line_start = 0;
+        while (line_start < source.size())
+        {
+            size_t line_end = source.find('\n', line_start);
+            if (line_end == std::string::npos)
+                line_end = source.size();
+
+            std::string line = source.substr(line_start, line_end - line_start);
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+
+            size_t directive = 0;
+            while (directive < line.size() &&
+                   (line[directive] == ' ' || line[directive] == '\t'))
+                ++directive;
+
+            if (directive < line.size() && line[directive] == '#')
+            {
+                size_t keyword = directive + 1;
+                while (keyword < line.size() &&
+                       std::isspace(static_cast<unsigned char>(line[keyword])))
+                    ++keyword;
+                size_t keyword_end = keyword;
+                while (keyword_end < line.size() &&
+                       std::isalpha(static_cast<unsigned char>(line[keyword_end])))
+                    ++keyword_end;
+
+                const std::string directive_name =
+                    line.substr(keyword, keyword_end - keyword);
+
+                if (directive_name == "ifdef" ||
+                    directive_name == "ifndef")
+                {
+                    size_t position = keyword_end;
+                    while (position < line.size() &&
+                           std::isspace(static_cast<unsigned char>(line[position])))
+                        ++position;
+                    size_t name_end = position;
+                    while (name_end < line.size() &&
+                           is_identifier_part(line[name_end]))
+                        ++name_end;
+                    const std::string name =
+                        line.substr(position, name_end - position);
+                    if (name.empty())
+                        throw std::runtime_error(
+                            "Expected macro name after #" + directive_name
+                        );
+
+                    const bool parent_active =
+                        conditional_active.empty()
+                            ? true
+                            : conditional_active.back();
+                    const bool macro_defined = macros.count(name) != 0;
+                    const bool taken =
+                        parent_active &&
+                        (directive_name == "ifdef"
+                            ? macro_defined
+                            : !macro_defined);
+
+                    conditional_active.push_back(taken);
+                    conditional_taken.push_back(taken);
+                    processing = taken;
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "else")
+                {
+                    if (conditional_active.empty())
+                        throw std::runtime_error(
+                            "#else without matching #if"
+                        );
+
+                    const bool parent_active =
+                        conditional_active.size() == 1
+                            ? true
+                            : conditional_active[conditional_active.size() - 2];
+                    const bool taken =
+                        parent_active &&
+                        !conditional_taken.back();
+
+                    conditional_taken.back() = true;
+                    conditional_active.back() = taken;
+                    processing = taken;
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "endif")
+                {
+                    if (conditional_active.empty())
+                        throw std::runtime_error(
+                            "#endif without matching #if"
+                        );
+
+                    conditional_active.pop_back();
+                    conditional_taken.pop_back();
+                    processing =
+                        conditional_active.empty()
+                            ? true
+                            : conditional_active.back();
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (!processing)
+                {
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "define")
+                {
+                    size_t position = keyword_end;
+                    while (position < line.size() &&
+                           std::isspace(static_cast<unsigned char>(line[position])))
+                        ++position;
+
+                    size_t name_start = position;
+                    if (position >= line.size() ||
+                        !is_identifier_start(line[position]))
+                        throw std::runtime_error(
+                            "Expected macro name after #define"
+                        );
+                    ++position;
+                    while (position < line.size() &&
+                           is_identifier_part(line[position]))
+                        ++position;
+
+                    const std::string name =
+                        line.substr(name_start, position - name_start);
+                    Macro macro;
+
+                    if (position < line.size() && line[position] == '(')
+                    {
+                        macro.function_like = true;
+                        ++position;
+                        while (position < line.size() &&
+                               line[position] != ')')
+                        {
+                            while (position < line.size() &&
+                                   std::isspace(static_cast<unsigned char>(line[position])))
+                                ++position;
+                            size_t parameter_name_start = position;
+                            if (position >= line.size() ||
+                                !is_identifier_start(line[position]))
+                                throw std::runtime_error(
+                                    "Invalid parameter in macro '" + name + "'"
+                                );
+                            ++position;
+                            while (position < line.size() &&
+                                   is_identifier_part(line[position]))
+                                ++position;
+                            macro.parameters.push_back(
+                                line.substr(
+                                    parameter_name_start,
+                                    position - parameter_name_start
+                                )
+                            );
+                            while (position < line.size() &&
+                                   std::isspace(static_cast<unsigned char>(line[position])))
+                                ++position;
+                            if (position < line.size() &&
+                                line[position] == ',')
+                            {
+                                ++position;
+                                continue;
+                            }
+                            if (position < line.size() &&
+                                line[position] != ')')
+                                throw std::runtime_error(
+                                    "Invalid parameter list in macro '" + name + "'"
+                                );
+                        }
+                        if (position >= line.size())
+                            throw std::runtime_error(
+                                "Unterminated parameter list in macro '" + name + "'"
+                            );
+                        ++position;
+                    }
+
+                    while (position < line.size() &&
+                           std::isspace(static_cast<unsigned char>(line[position])))
+                        ++position;
+                    macro.replacement =
+                        trim(line.substr(position));
+                    macros[name] = std::move(macro);
+
+                    if (line_end < source.size())
+                        result += '\n';
+                    else
+                        result += '\n';
+                }
+                else if (directive_name == "undef")
+                {
+                    size_t position = keyword_end;
+                    while (position < line.size() &&
+                           std::isspace(static_cast<unsigned char>(line[position])))
+                        ++position;
+                    size_t name_end = position;
+                    while (name_end < line.size() &&
+                           is_identifier_part(line[name_end]))
+                        ++name_end;
+                    macros.erase(line.substr(position, name_end - position));
+                    result += '\n';
+                }
+                else
+                {
+                    result += line;
+                    if (line_end < source.size())
+                        result += '\n';
+                }
+            }
+            else
+            {
+                std::unordered_set<std::string> active;
+                result += expand_macros(
+                    line,
+                    macros,
+                    active,
+                    0
+                );
+                if (line_end < source.size())
+                    result += '\n';
+            }
+
+            if (line_end == source.size())
+                break;
+            line_start = line_end + 1;
+        }
+
+        return result;
+    }
+}
 
 Lexer::Lexer(const std::string& source)
     : source(source)
@@ -12,6 +579,8 @@ Lexer::Lexer(const std::string& source)
 
 std::vector<Token> Lexer::tokenize()
 {
+    source = preprocess_macros(source);
+
     std::vector<Token> tokens;
     std::vector<int> indentation = {0};
 
