@@ -1,0 +1,5 @@
+import "stdlib/runtime.pya"
+
+def main() -> int:
+    return 0
+

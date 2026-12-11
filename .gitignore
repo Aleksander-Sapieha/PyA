@@ -3,3 +3,5 @@ output.asm
 /build/
 /tests/
 make
+runtime
+
