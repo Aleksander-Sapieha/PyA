@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <stdexcept>
 #include <vector>
+#include <utility>
 
 namespace
 {
@@ -456,7 +457,7 @@ namespace
                         ++position;
 
                     size_t name_start = position;
-                    if (position >= line.size() ||
+                    if (std::cmp_greater_equal(position, line.size()) ||
                         !is_identifier_start(line[position]))
                         throw std::runtime_error(
                             "Expected macro name after #define"
@@ -470,18 +471,18 @@ namespace
                         line.substr(name_start, position - name_start);
                     Macro macro;
 
-                    if (position < line.size() && line[position] == '(')
+                    if (std::cmp_less(position, line.size()) && line[position] == '(')
                     {
                         macro.function_like = true;
                         ++position;
-                        while (position < line.size() &&
+                        while (std::cmp_less(position, line.size()) &&
                                line[position] != ')')
                         {
-                            while (position < line.size() &&
+                            while (std::cmp_less(position, line.size()) &&
                                    std::isspace(static_cast<unsigned char>(line[position])))
                                 ++position;
                             size_t parameter_name_start = position;
-                            if (position >= line.size() ||
+                            if (std::cmp_greater_equal(position, line.size()) ||
                                 !is_identifier_start(line[position]))
                                 throw std::runtime_error(
                                     "Invalid parameter in macro '" + name + "'"
@@ -496,36 +497,36 @@ namespace
                                     position - parameter_name_start
                                 )
                             );
-                            while (position < line.size() &&
+                            while (std::cmp_less(position, line.size()) &&
                                    std::isspace(static_cast<unsigned char>(line[position])))
                                 ++position;
-                            if (position < line.size() &&
+                            if (std::cmp_less(position, line.size()) &&
                                 line[position] == ',')
                             {
                                 ++position;
                                 continue;
                             }
-                            if (position < line.size() &&
+                            if (std::cmp_less(position, line.size()) &&
                                 line[position] != ')')
                                 throw std::runtime_error(
                                     "Invalid parameter list in macro '" + name + "'"
                                 );
                         }
-                        if (position >= line.size())
+                        if (std::cmp_less_equal(line.size(), position))
                             throw std::runtime_error(
                                 "Unterminated parameter list in macro '" + name + "'"
                             );
                         ++position;
                     }
 
-                    while (position < line.size() &&
+                    while (std::cmp_less(position, line.size()) &&
                            std::isspace(static_cast<unsigned char>(line[position])))
                         ++position;
                     macro.replacement =
                         trim(line.substr(position));
                     macros[name] = std::move(macro);
 
-                    if (line_end < source.size())
+                    if (std::cmp_less(line_end, source.size()))
                         result += '\n';
                     else
                         result += '\n';
@@ -533,11 +534,11 @@ namespace
                 else if (directive_name == "undef")
                 {
                     size_t position = keyword_end;
-                    while (position < line.size() &&
+                    while (std::cmp_less(position, line.size()) &&
                            std::isspace(static_cast<unsigned char>(line[position])))
                         ++position;
                     size_t name_end = position;
-                    while (name_end < line.size() &&
+                    while (std::cmp_less(name_end, line.size()) &&
                            is_identifier_part(line[name_end]))
                         ++name_end;
                     macros.erase(line.substr(position, name_end - position));
@@ -546,7 +547,7 @@ namespace
                 else
                 {
                     result += line;
-                    if (line_end < source.size())
+                    if (std::cmp_less(line_end, source.size()))
                         result += '\n';
                 }
             }
@@ -559,11 +560,11 @@ namespace
                     active,
                     0
                 );
-                if (line_end < source.size())
+                if (std::cmp_less(line_end, source.size()))
                     result += '\n';
             }
 
-            if (line_end == source.size())
+            if (std::cmp_equal(line_end, source.size()))
                 break;
             line_start = line_end + 1;
         }

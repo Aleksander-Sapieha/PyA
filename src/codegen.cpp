@@ -87,7 +87,7 @@ std::string CodeGenerator::function_symbol(const std::string& name) const
             end == std::string::npos ? std::string::npos : end - start
         );
         symbol += "_" + std::to_string(part.size()) + "_" + part;
-        if (end == std::string::npos)
+        if (std::cmp_equal(end, std::string::npos))
             break;
         start = end + 1;
     }
@@ -1256,7 +1256,7 @@ std::string CodeGenerator::generate(const Program& program)
 
             for (size_t i = 0; i < value.size(); ++i)
             {
-                if (i != 0)
+                if (std::cmp_not_equal(i, 0))
                     output += ", ";
 
                 output += std::to_string(
