@@ -24,10 +24,16 @@ test-classes: all
 		$(CXX) $(CXXFLAGS) test/classes.cpp "$$tmp/classes.o" -o "$$tmp/classes" && \
 		"$$tmp/classes"
 
+test-io: all
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(TARGET) test/io.pya "$$tmp/io.asm" && \
+		$(CXX) $(CXXFLAGS) test/io.cpp "$$tmp/io.o" -o "$$tmp/io" && \
+		"$$tmp/io"
+
 install: all
 	@install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
 	@install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/pya
-	@install -m 644 stdlib/*.pya stdlib/start.asm $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
+	@install -m 644 stdlib/*.pya $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
 
 clean:
 	@rm -rf build

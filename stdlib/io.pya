@@ -42,7 +42,6 @@ namespace io:
         return result
 
     def puts(str value) -> int:
-        int newline = 10
         int result = -1
         asm:
             mov rsi, qword $(value)
@@ -58,7 +57,7 @@ namespace io:
             mov r9, rdx
             .write:
             test r9, r9
-            jz .newline
+            jz .done
             mov eax, 1
             mov edi, 1
             mov rsi, r8
@@ -73,20 +72,93 @@ namespace io:
             add r8, rax
             sub r9, rax
             jmp .write
-            .newline:
-            lea rsi, $(newline)
-            .write_newline:
-            mov eax, 1
-            mov edi, 1
+            .done:
+            mov dword $(result), 0
+        return result
+
+    def putsln(str value) -> int:
+        int result = io.puts(value)
+        if result != 0:
+            return result
+        return io.puts("\n")
+
+    def getln() -> str:
+        str result = ""
+        asm:
+            mov qword $(result), 0
+            mov eax, 9
+            xor edi, edi
+            mov esi, 4096
+            mov edx, 3
+            mov r10d, 34
+            mov r8, -1
+            xor r9d, r9d
+            syscall
+            cmp rax, -4095
+            jae .done
+            mov r8, rax
+            mov r9d, 8
+            mov r10d, 4096
+            .read_char:
+            lea rax, [r9 + 1]
+            cmp rax, r10
+            jb .read
+            mov rdi, r8
+            mov rsi, r10
+            mov rdx, r10
+            add rdx, rdx
+            jc .error
+            mov r10d, 1
+            mov eax, 25
+            syscall
+            mov r10, rsi
+            cmp rax, -4095
+            jae .error
+            mov r8, rax
+            mov r10, rdx
+            .read:
+            xor eax, eax
+            xor edi, edi
+            lea rsi, [r8 + r9]
             mov edx, 1
             syscall
             cmp rax, 1
-            je .success
+            je .received
+            test rax, rax
+            jz .success
             cmp rax, -4
-            je .write_newline
-            jmp .done
+            je .read_char
+            jmp .error
+            .received:
+            cmp byte [rsi], 10
+            je .success
+            inc r9
+            jmp .read_char
             .success:
-            mov dword $(result), 0
+            mov byte [r8 + r9], 0
+            mov qword [r8], r10
+            lea rax, [r8 + 8]
+            mov qword $(result), rax
+            jmp .done
+            .error:
+            mov eax, 11
+            mov rdi, r8
+            mov rsi, r10
+            syscall
+            .done:
+        return result
+
+    def freeln(str value) -> int:
+        int result = -1
+        asm:
+            mov rdi, qword $(value)
+            test rdi, rdi
+            jz .done
+            sub rdi, 8
+            mov rsi, qword [rdi]
+            mov eax, 11
+            syscall
+            mov dword $(result), eax
             .done:
         return result
         
