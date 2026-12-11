@@ -1,5 +1,17 @@
 import "stdlib/runtime.pya"
+import "stdlib/io.pya"
 
 def main() -> int:
+    io.putsln("Hello, World!")
+    str input = io.getln()
+    int input_failed = 0
+    asm:
+        cmp qword $(input), 0
+        setz al
+        movzx eax, al
+        mov dword $(input_failed), eax
+    if input_failed != 0:
+        return 1
+    io.puts("You entered: ")
+    io.putsln(input)
     return 0
-
