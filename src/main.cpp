@@ -18,6 +18,7 @@
 #include "parser.hpp"
 #include "semantic.hpp"
 #include "codegen.hpp"
+#include "utilities.hpp"
 
 #ifndef PYA_STDLIB_DIR
 #define PYA_STDLIB_DIR "/usr/local/lib/pya"
@@ -135,22 +136,21 @@ static void run_command(const std::vector<std::string>& arguments)
 
     pid_t pid = fork();
 
-    if (pid == -1)
+    if (std::cmp_equal(pid, -1))
         throw std::runtime_error(
             "Cannot start " + arguments.front() + ": " +
             std::strerror(errno)
         );
 
-    if (pid == 0)
+    if (std::cmp_equal(pid, 0))
     {
         execvp(command[0], command.data());
-        std::cerr << "Cannot execute " << arguments.front()
-                  << ": " << std::strerror(errno) << "\n";
+        utils::errorln("Cannot execute", arguments.front(), ":", std::strerror(errno));
         _exit(127);
     }
 
     int status;
-    while (waitpid(pid, &status, 0) == -1)
+    while (std::cmp_equal(waitpid(pid, &status, 0), -1))
     {
         if (errno != EINTR)
             throw std::runtime_error(
@@ -176,8 +176,8 @@ int main(int argc, char** argv)
 {
     if (argc != 3)
     {
-        std::cerr << "Usage: pya <input.pya> <output.asm>\n"
-                  << "Creates the assembly, and object files\n";
+        utils::errorln("Usage: pya <input.pya> <output.asm>");
+        utils::errorln("Creates the assembly, and object files");
         return 1;
     }
 
@@ -192,8 +192,7 @@ int main(int argc, char** argv)
 
         if (!semantic.analyze(program))
         {
-            std::cerr << "Semantic error: "
-                      << semantic.error() << "\n";
+            utils::errorln("Semantic error:", semantic.error());
             return 1;
         }
 
@@ -206,7 +205,7 @@ int main(int argc, char** argv)
 
         if (!output)
         {
-            std::cerr << "Error: Cannot create output file.\n";
+            utils::errorln("Error: Cannot create output file.");
             return 1;
         }
 
@@ -215,7 +214,7 @@ int main(int argc, char** argv)
 
         if (!output)
         {
-            std::cerr << "Error: Failed to write assembly file.\n";
+            utils::errorln("Error: Failed to write assembly file.");
             return 1;
         }
 
@@ -307,14 +306,13 @@ int main(int argc, char** argv)
             "rm", assembly_path.string()
         });
 
-        std::println("Compilation successful!");
-        std::println("Assembly written to: {}", argv[2]);
-        std::println("Object written to: {}", object_path.string());
+        utils::println("Compilation successful!");
+        utils::println("Assembly written to: ", argv[2]);
+        utils::println("Object written to: ", object_path.string());
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Compiler error: "
-                  << e.what() << "\n";
+        utils::errorln("Compiler error:", e.what());
 
         return 1;
     }
