@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <print>
 
 #include "lexer.hpp"
 #include "parser.hpp"
@@ -306,11 +307,9 @@ int main(int argc, char** argv)
             "rm", assembly_path.string()
         });
 
-        std::cout << "Compilation successful!\n";
-        std::cout << "Assembly written to: "
-                  << argv[2] << "\n";
-        std::cout << "Object written to: "
-                  << object_path.string() << "\n";
+        std::println("Compilation successful!");
+        std::println("Assembly written to: {}", argv[2]);
+        std::println("Object written to: {}", object_path.string());
     }
     catch (const std::exception& e)
     {
