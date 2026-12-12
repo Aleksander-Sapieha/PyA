@@ -12,13 +12,12 @@
 #include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <print>
+#include <sourceguy/print.hpp>
 
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "semantic.hpp"
 #include "codegen.hpp"
-#include "utilities.hpp"
 
 #ifndef PYA_STDLIB_DIR
 #define PYA_STDLIB_DIR "/usr/local/lib/pya"
@@ -145,7 +144,7 @@ static void run_command(const std::vector<std::string>& arguments)
     if (std::cmp_equal(pid, 0))
     {
         execvp(command[0], command.data());
-        utils::errorln("Cannot execute", arguments.front(), ":", std::strerror(errno));
+        print::errorln("Cannot execute", arguments.front(), ":", std::strerror(errno));
         _exit(127);
     }
 
@@ -176,8 +175,8 @@ int main(int argc, char** argv)
 {
     if (argc != 3)
     {
-        utils::errorln("Usage: pya <input.pya> <output.asm>");
-        utils::errorln("Creates the assembly, and object files");
+        print::errorln("Usage: pya <input.pya> <output.asm>");
+        print::errorln("Creates the assembly, and object files");
         return 1;
     }
 
@@ -192,7 +191,7 @@ int main(int argc, char** argv)
 
         if (!semantic.analyze(program))
         {
-            utils::errorln("Semantic error:", semantic.error());
+            print::errorln("Semantic error:", semantic.error());
             return 1;
         }
 
@@ -205,7 +204,7 @@ int main(int argc, char** argv)
 
         if (!output)
         {
-            utils::errorln("Error: Cannot create output file.");
+            print::errorln("Error: Cannot create output file.");
             return 1;
         }
 
@@ -214,7 +213,7 @@ int main(int argc, char** argv)
 
         if (!output)
         {
-            utils::errorln("Error: Failed to write assembly file.");
+            print::errorln("Error: Failed to write assembly file.");
             return 1;
         }
 
@@ -306,13 +305,13 @@ int main(int argc, char** argv)
             "rm", assembly_path.string()
         });
 
-        utils::println("Compilation successful!");
-        utils::println("Assembly written to: ", argv[2]);
-        utils::println("Object written to: ", object_path.string());
+        print::println("Compilation successful!");
+        print::println("Assembly written to: ", argv[2]);
+        print::println("Object written to: ", object_path.string());
     }
     catch (const std::exception& e)
     {
-        utils::errorln("Compiler error:", e.what());
+        print::errorln("Compiler error:", e.what());
 
         return 1;
     }
