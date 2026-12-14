@@ -353,6 +353,11 @@ void CodeGenerator::generate_expression(
                  expression.op == ">=" || expression.op == "<=") &&
                 (is_pointer_type(expression_type(*expression.left)) ||
                  is_pointer_type(expression_type(*expression.right)));
+            const bool unsigned_integer =
+                resolve_type(expression_type(*expression.left)) ==
+                    "unsigned int" ||
+                resolve_type(expression_type(*expression.right)) ==
+                    "unsigned int";
             output += pointer_comparison
                 ? "    mov r10, rax\n"
                   "    pop rax\n"
@@ -374,16 +379,21 @@ void CodeGenerator::generate_expression(
             }
             else if (expression.op == "/")
             {
-                output +=
-                    "    cdq\n"
-                    "    idiv r10d\n";
+                output += unsigned_integer
+                    ? "    xor edx, edx\n"
+                      "    div r10d\n"
+                    : "    cdq\n"
+                      "    idiv r10d\n";
             }
             else if (expression.op == "%")
             {
-                output +=
-                    "    cdq\n"
-                    "    idiv r10d\n"
-                    "    mov eax, edx\n";
+                output += unsigned_integer
+                    ? "    xor edx, edx\n"
+                      "    div r10d\n"
+                      "    mov eax, edx\n"
+                    : "    cdq\n"
+                      "    idiv r10d\n"
+                      "    mov eax, edx\n";
             }
             else if (expression.op == "**")
             {
@@ -418,19 +428,27 @@ void CodeGenerator::generate_expression(
                 else if (expression.op == ">")
                     output += pointer_comparison
                         ? "    seta al\n"
-                        : "    setg al\n";
+                        : unsigned_integer
+                            ? "    seta al\n"
+                            : "    setg al\n";
                 else if (expression.op == "<")
                     output += pointer_comparison
                         ? "    setb al\n"
-                        : "    setl al\n";
+                        : unsigned_integer
+                            ? "    setb al\n"
+                            : "    setl al\n";
                 else if (expression.op == ">=")
                     output += pointer_comparison
                         ? "    setae al\n"
-                        : "    setge al\n";
+                        : unsigned_integer
+                            ? "    setae al\n"
+                            : "    setge al\n";
                 else if (expression.op == "<=")
                     output += pointer_comparison
                         ? "    setbe al\n"
-                        : "    setle al\n";
+                        : unsigned_integer
+                            ? "    setbe al\n"
+                            : "    setle al\n";
                 else
                     throw std::runtime_error(
                         "Unsupported binary operator: " + expression.op

@@ -202,6 +202,10 @@ Variables are accessed via `[rbp - offset]` addressing mode.
 | `bool` | 1 byte | 1 byte |
 | Pointer | 8 bytes | 8 bytes |
 
+Use `typedef` with `=` to define an alias. For example, the standard
+library's `stdlib/int.pya` defines `typedef uint = unsigned int`. Import it
+to use `uint` for unsigned integer variables, parameters, and return types.
+
 #### Struct Layout
 Structs follow System V AMD64 ABI alignment rules:
 - Each member is aligned to its own size (up to 8 bytes)

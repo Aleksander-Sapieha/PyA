@@ -82,7 +82,12 @@ std::string Parser::parse_type()
 {
     std::string type;
 
-    if (match(TokenType::Int))
+    if (match(TokenType::Unsigned))
+    {
+        match(TokenType::Int);
+        type = "unsigned int";
+    }
+    else if (match(TokenType::Int))
         type = "int";
     else if (match(TokenType::Str))
         type = "str";
@@ -217,7 +222,8 @@ ClassDefinition Parser::parse_class()
 NamespaceDefinition Parser::parse_namespace()
 {
     expect(TokenType::Namespace);
-    if (current().type != TokenType::Identifier)
+    if (current().type != TokenType::Identifier &&
+        current().type != TokenType::Int)
         throw std::runtime_error("Expected namespace name");
 
     NamespaceDefinition definition;
@@ -517,6 +523,7 @@ Statement Parser::parse_statement()
     }
 
     if (current().type == TokenType::Int ||
+        current().type == TokenType::Unsigned ||
         current().type == TokenType::Char ||
         current().type == TokenType::Str ||
         identifier_type_declaration)
@@ -786,7 +793,8 @@ std::unique_ptr<Expression> Parser::parse_primary()
         return expression;
     }
 
-    if (current().type == TokenType::Identifier)
+    if (current().type == TokenType::Identifier ||
+        current().type == TokenType::Int)
     {
         size_t lookahead = position + 1;
         while (lookahead + 1 < tokens.size() &&
@@ -798,7 +806,10 @@ std::unique_ptr<Expression> Parser::parse_primary()
         {
             return parse_call();
         }
+    }
 
+    if (current().type == TokenType::Identifier)
+    {
         auto expression = std::make_unique<Expression>();
 
         expression->type = Expression::Variable;

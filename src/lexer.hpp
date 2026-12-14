@@ -20,6 +20,7 @@ enum class TokenType
     Class,
     Namespace,
     Int,
+    Unsigned,
     Char,
     Return,
     If,

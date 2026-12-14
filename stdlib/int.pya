@@ -1,0 +1,68 @@
+typedef uint = unsigned int
+
+namespace int:
+    def max(int a, int b) -> int:
+        if a > b:
+            return a
+        return b
+
+    def min(int a, int b) -> int:
+        if a < b:
+            return a
+        return b
+
+    # buf must point to at least buf_size writable bytes when buf_size is nonzero.
+    # Returns the rightmost digits that fit, preserving the sign when possible.
+    def tostr(int value, str buf, unsigned int buf_size) -> str:
+        if buf_size == 0:
+            return ""
+
+        str result = ""
+        asm:
+            mov rdi, qword $(buf)
+            mov eax, dword $(buf_size)
+            lea rsi, [rdi + rax - 1]
+            mov byte [rsi], 0
+            mov r10, rsi
+            mov r8d, dword $(value)
+            xor r9d, r9d
+            test r8d, r8d
+            jns .magnitude
+            neg r8d
+            mov r9d, 1
+            .magnitude:
+            lea r11, [rdi + r9]
+            test r8d, r8d
+            jnz .digits
+            cmp r10, r11
+            jbe .digits_done
+            dec r10
+            mov byte [r10], '0'
+            jmp .digits_done
+            .digits:
+            cmp r10, r11
+            jbe .digits_done
+            dec r10
+            mov eax, r8d
+            xor edx, edx
+            mov ecx, 10
+            div ecx
+            add dl, '0'
+            mov byte [r10], dl
+            mov r8d, eax
+            test r8d, r8d
+            jnz .digits
+            .digits_done:
+            test r9d, r9d
+            jz .done
+            cmp r10, rsi
+            je .empty
+            dec r10
+            mov byte [r10], '-'
+            jmp .done
+            .empty:
+            mov byte [rdi], 0
+            mov r10, rdi
+            .done:
+            mov qword $(result), r10
+        return result

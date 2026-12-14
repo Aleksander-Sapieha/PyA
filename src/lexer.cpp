@@ -1007,6 +1007,8 @@ std::vector<Token> Lexer::tokenize()
                 type = TokenType::Pass;
             else if (word == "int")
                 type = TokenType::Int;
+            else if (word == "unsigned")
+                type = TokenType::Unsigned;
             else if (word == "char")
                 type = TokenType::Char;
             else if (word == "return")

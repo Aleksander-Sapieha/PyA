@@ -1,0 +1,4 @@
+import "../stdlib/int.pya"
+
+def convert_to_string(int value, str buf, unsigned int buf_size) -> str:
+    return int.tostr(value, buf, buf_size)

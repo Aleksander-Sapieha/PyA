@@ -1,0 +1,21 @@
+import "../stdlib/int.pya"
+
+typedef uint_alias = uint
+
+def unsigned_compare() -> int:
+    unsigned int value = 0 - 1
+    if value > 1:
+        return 1
+    return 0
+
+def unsigned_divide() -> int:
+    unsigned value = 0 - 1
+    return value / 2
+
+def typedef_unsigned_compare() -> int:
+    uint_alias value = 0 - 1
+    return value > 1
+
+def typedef_unsigned_divide() -> int:
+    uint value = 0 - 1
+    return value / 2

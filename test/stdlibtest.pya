@@ -1,0 +1,30 @@
+import "stdlib/int.pya"
+import "stdlib/runtime.pya"
+import "stdlib/io.pya"
+
+struct Buffer:
+    byte0: char
+    byte1: char
+    byte2: char
+    byte3: char
+    byte4: char
+    byte5: char
+    byte6: char
+    byte7: char
+    byte8: char
+    byte9: char
+    byte10: char
+    byte11: char
+    byte12: char
+    byte13: char
+    byte14: char
+    byte15: char
+
+def main() -> int:
+    uint value = 42
+    Buffer storage
+    str buffer = &storage.byte0
+    uint buffer_size = 16
+    str result = int.tostr(value, buffer, buffer_size)
+    io.putsln(result)
+    return 0

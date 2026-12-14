@@ -30,6 +30,26 @@ test-io: all
 		$(CXX) $(CXXFLAGS) test/io.cpp "$$tmp/io.o" -o "$$tmp/io" && \
 		"$$tmp/io"
 
+test-unsigned: all
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(TARGET) test/unsigned.pya "$$tmp/unsigned.asm" && \
+		$(CXX) $(CXXFLAGS) test/unsigned.cpp "$$tmp/unsigned.o" \
+			-o "$$tmp/unsigned" && \
+		"$$tmp/unsigned"
+
+test-int: all
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(TARGET) test/int.pya "$$tmp/int.asm" && \
+		$(CXX) $(CXXFLAGS) test/int.cpp "$$tmp/int.o" \
+			-o "$$tmp/int" && \
+		"$$tmp/int"
+
+test-stdlib: all
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(TARGET) test/stdlibtest.pya "$$tmp/stdlibtest.asm" && \
+		ld -o "$$tmp/stdlibtest" "$$tmp/stdlibtest.o" && \
+		output=$$("$$tmp/stdlibtest") && test "$$output" = 42
+
 install: all
 	@install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PYA_STDLIB_DIR)/stdlib
 	@install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/pya

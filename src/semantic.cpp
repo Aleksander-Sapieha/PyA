@@ -23,7 +23,8 @@ bool SemanticAnalyzer::analyze(const Program& program)
                              const std::string& name) {
         if (structs.count(name) || classes.count(name) ||
             typedefs.count(name) ||
-            name == "int" || name == "char" || name == "str")
+            name == "int" || name == "unsigned int" ||
+            name == "char" || name == "str")
         {
             error_message = "Duplicate type: " + name;
             return false;
@@ -44,6 +45,7 @@ bool SemanticAnalyzer::analyze(const Program& program)
     {
         if (structs.count(definition.name) || typedefs.count(definition.name) ||
             classes.count(definition.name) || definition.name == "int" ||
+            definition.name == "unsigned int" ||
             definition.name == "char" || definition.name == "str")
         {
             error_message = "Duplicate type: " + definition.name;
@@ -63,8 +65,8 @@ bool SemanticAnalyzer::analyze(const Program& program)
             const std::string name =
                 name_space.name + "." + definition.name;
             if (structs.count(name) || typedefs.count(name) ||
-                classes.count(name) || name == "int" || name == "char" ||
-                name == "str")
+                classes.count(name) || name == "int" ||
+                name == "unsigned int" || name == "char" || name == "str")
             {
                 error_message = "Duplicate type: " + name;
                 return false;
@@ -77,7 +79,8 @@ bool SemanticAnalyzer::analyze(const Program& program)
                               const std::string& name) {
         if (typedefs.count(name) || structs.count(name) ||
             classes.count(name) ||
-            name == "int" || name == "char" || name == "str")
+            name == "int" || name == "unsigned int" ||
+            name == "char" || name == "str")
         {
             error_message = "Duplicate type: " + name;
             return false;
@@ -1057,8 +1060,13 @@ bool SemanticAnalyzer::types_compatible(
     if (expected_char_pointer && actual_char_pointer)
         return true;
 
-    return (resolved_expected == "int" || resolved_expected == "char") &&
-        (resolved_actual == "int" || resolved_actual == "char");
+    const bool expected_integer =
+        resolved_expected == "int" || resolved_expected == "unsigned int" ||
+        resolved_expected == "char";
+    const bool actual_integer =
+        resolved_actual == "int" || resolved_actual == "unsigned int" ||
+        resolved_actual == "char";
+    return expected_integer && actual_integer;
 }
 
 bool SemanticAnalyzer::is_pointer_type(const std::string& type) const
@@ -1104,8 +1112,8 @@ bool SemanticAnalyzer::is_known_type(const std::string& type) const
         return false;
     size_t end = resolved.find_first_of('*');
     const std::string base = resolved.substr(0, end);
-    return base == "int" || base == "char" || structs.count(base) != 0 ||
-        classes.count(base) != 0;
+    return base == "int" || base == "unsigned int" || base == "char" ||
+        structs.count(base) != 0 || classes.count(base) != 0;
 }
 
 bool SemanticAnalyzer::is_struct_type(const std::string& type) const
