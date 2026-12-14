@@ -476,7 +476,8 @@ bool SemanticAnalyzer::analyze_statements(
                 }
                 if (!statement.expression &&
                     !is_struct_type(statement.declared_type) &&
-                    !is_class_type(statement.declared_type))
+                    !is_class_type(statement.declared_type) &&
+                    !is_pointer_type(statement.declared_type))
                 {
                     error_message =
                         "Only struct or class variables may be declared without an initializer";
@@ -700,6 +701,31 @@ bool SemanticAnalyzer::analyze_expression(
         case Expression::Character:
         case Expression::String:
             return true;
+
+        case Expression::ArrayLiteral:
+        {
+            if (expression.arguments.empty())
+            {
+                error_message = "Cannot infer element type of an empty array";
+                return false;
+            }
+
+            std::string element_type;
+            for (const auto& element : expression.arguments)
+            {
+                if (!analyze_expression(*element))
+                    return false;
+                const std::string type = expression_type(*element);
+                if (element_type.empty())
+                    element_type = type;
+                else if (!types_compatible(element_type, type))
+                {
+                    error_message = "Incompatible array element types";
+                    return false;
+                }
+            }
+            return true;
+        }
 
         case Expression::PostIncrement:
         case Expression::PostDecrement:
@@ -969,6 +995,12 @@ std::string SemanticAnalyzer::expression_type(
             return "char";
         case Expression::String:
             return "char[]";
+        case Expression::ArrayLiteral:
+        {
+            if (expression.arguments.empty())
+                return "";
+            return expression_type(*expression.arguments.front()) + "[]";
+        }
         case Expression::Variable:
         {
             auto variable = variable_types.find(expression.name);
@@ -988,6 +1020,9 @@ std::string SemanticAnalyzer::expression_type(
                 return type.substr(0, type.size() - 1);
             if (type == "char[]" || type == "str")
                 return "char";
+            const size_t array = type.find('[');
+            if (array != std::string::npos)
+                return type.substr(0, array);
             return "";
         }
         case Expression::Index:
@@ -997,6 +1032,9 @@ std::string SemanticAnalyzer::expression_type(
                 return type.substr(0, type.size() - 1);
             if (type == "char[]" || type == "str")
                 return "char";
+            const size_t array = type.find('[');
+            if (array != std::string::npos)
+                return type.substr(0, array);
             return "";
         }
         case Expression::Member:
@@ -1051,6 +1089,23 @@ bool SemanticAnalyzer::types_compatible(
     if (resolved_expected == resolved_actual)
         return true;
 
+    const size_t expected_array = resolved_expected.find('[');
+    const size_t actual_array = resolved_actual.find('[');
+    if (expected_array != std::string::npos ||
+        actual_array != std::string::npos)
+    {
+        const std::string expected_element =
+            expected_array == std::string::npos
+                ? resolved_expected
+                : resolved_expected.substr(0, expected_array);
+        const std::string actual_element =
+            actual_array == std::string::npos
+                ? resolved_actual
+                : resolved_actual.substr(0, actual_array);
+        if (types_compatible(expected_element, actual_element))
+            return true;
+    }
+
     const bool expected_char_pointer =
         resolved_expected == "str" || resolved_expected == "char[]" ||
         resolved_expected == "char*";
@@ -1073,7 +1128,8 @@ bool SemanticAnalyzer::is_pointer_type(const std::string& type) const
 {
     const std::string resolved = resolve_type(type);
     return (!resolved.empty() && resolved.back() == '*') ||
-        resolved == "char[]" || resolved == "str";
+        resolved == "char[]" || resolved == "str" ||
+        resolved.find('[') != std::string::npos;
 }
 
 std::string SemanticAnalyzer::resolve_type(const std::string& type) const
@@ -1107,6 +1163,12 @@ bool SemanticAnalyzer::is_known_type(const std::string& type) const
 {
     if (type == "char[]" || type == "str")
         return true;
+    const size_t array = type.find('[');
+    if (array != std::string::npos)
+    {
+        const std::string element = type.substr(0, array);
+        return is_known_type(element);
+    }
     const std::string resolved = resolve_type(type);
     if (resolved.empty())
         return false;

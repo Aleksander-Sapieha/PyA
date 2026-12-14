@@ -17,7 +17,8 @@ struct Expression {
         AddressOf,
         Dereference,
         PostIncrement,
-        PostDecrement
+        PostDecrement,
+        ArrayLiteral
     };
 
     Type type;

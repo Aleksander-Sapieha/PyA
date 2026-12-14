@@ -189,12 +189,57 @@ void CodeGenerator::collect_variables(
 
             const std::string type = resolve_type(statement.declared_type);
             auto structure = structs.find(type);
-            const int size = structure == structs.end()
-                ? 8
-                : std::max(
-                    8,
-                    static_cast<int>(structure->second.fields.size()) * 8
+            int size = 8;
+            const size_t array = type.find('[');
+            if (array != std::string::npos)
+            {
+                const std::string element = type.substr(0, array);
+                int element_size = 4;
+                if (element == "char")
+                    element_size = 1;
+                else
+                {
+                    auto element_structure = structs.find(element);
+                    if (element_structure != structs.end())
+                        element_size = std::max(
+                            8,
+                            static_cast<int>(
+                                element_structure->second.fields.size()
+                            ) * 8
+                        );
+                }
+
+                const std::string dimensions = type.substr(
+                    array + 1,
+                    type.find(']', array) - array - 1
                 );
+                if (!dimensions.empty())
+                    size = std::max(
+                        1,
+                        std::stoi(dimensions)
+                    ) * element_size;
+                else if (statement.expression &&
+                         statement.expression->type ==
+                             Expression::ArrayLiteral)
+                {
+                    size = static_cast<int>(
+                        statement.expression->arguments.size()
+                    ) * element_size;
+                    stack_size += size;
+                    size = 8;
+                }
+                else
+                    size = 8;
+            }
+            else
+            {
+                size = structure == structs.end()
+                    ? 8
+                    : std::max(
+                        8,
+                        static_cast<int>(structure->second.fields.size()) * 8
+                    );
+            }
             stack_size += size;
             variable_offsets[statement.name] = -stack_size;
             variable_types[statement.name] = statement.declared_type;
@@ -211,6 +256,13 @@ void CodeGenerator::generate_expression(
 {
     switch (expression.type)
     {
+        case Expression::ArrayLiteral:
+        {
+            throw std::runtime_error(
+                "Array literals are only supported in variable initializers"
+            );
+        }
+
         case Expression::Integer:
         {
             output +=
@@ -249,6 +301,12 @@ void CodeGenerator::generate_expression(
 
             auto type = variable_types.find(expression.name);
             if (type != variable_types.end() &&
+                resolve_type(type->second).find('[') != std::string::npos &&
+                resolve_type(type->second).find("[]") == std::string::npos)
+                output +=
+                    "    lea rax, [rbp" +
+                    std::to_string(it->second) + "]\n";
+            else if (type != variable_types.end() &&
                 is_pointer_type(type->second))
                 output +=
                     "    mov rax, qword [rbp" +
@@ -733,7 +791,8 @@ bool CodeGenerator::is_pointer_type(const std::string& type) const
 {
     const std::string resolved = resolve_type(type);
     return (!resolved.empty() && resolved.back() == '*') ||
-        resolved == "char[]" || resolved == "str";
+        resolved == "char[]" || resolved == "str" ||
+        resolved.find('[') != std::string::npos;
 }
 
 std::string CodeGenerator::resolve_type(const std::string& type) const
@@ -773,6 +832,10 @@ std::string CodeGenerator::expression_type(
 {
     switch (expression.type)
     {
+        case Expression::ArrayLiteral:
+            if (expression.arguments.empty())
+                return "";
+            return expression_type(*expression.arguments.front()) + "[]";
         case Expression::Integer:
             return "int";
         case Expression::Character:
@@ -825,6 +888,9 @@ std::string CodeGenerator::expression_type(
                 return type.substr(0, type.size() - 1);
             if (type == "char[]" || type == "str")
                 return "char";
+            const size_t array = type.find('[');
+            if (array != std::string::npos)
+                return type.substr(0, array);
             return "";
         }
         case Expression::Index:
@@ -834,6 +900,9 @@ std::string CodeGenerator::expression_type(
                 return type.substr(0, type.size() - 1);
             if (type == "char[]" || type == "str")
                 return "char";
+            const size_t array = type.find('[');
+            if (array != std::string::npos)
+                return type.substr(0, array);
             return "";
         }
     }
@@ -878,6 +947,50 @@ void CodeGenerator::generate_statement(
                             statement.constructor_arguments,
                             statement.name
                         );
+                    break;
+                }
+
+                if (statement.expression &&
+                    statement.expression->type == Expression::ArrayLiteral &&
+                    type.find('[') != std::string::npos)
+                {
+                    const size_t array = type.find('[');
+                    const std::string element = type.substr(0, array);
+                    int element_size = element == "char" ? 1 : 4;
+                    const int offset = variable_offsets.at(statement.name);
+                    const bool fixed = type.find("[]") == std::string::npos;
+                    const int data_offset =
+                        fixed ? offset : offset + 8;
+
+                    for (size_t i = 0;
+                         i < statement.expression->arguments.size();
+                         ++i)
+                    {
+                        generate_expression(
+                            *statement.expression->arguments[i]
+                        );
+                        const int element_offset =
+                            data_offset - static_cast<int>(i) * element_size;
+                        if (element == "char")
+                            output +=
+                                "    mov byte [rbp" +
+                                std::to_string(element_offset) +
+                                "], al\n";
+                        else
+                            output +=
+                                "    mov dword [rbp" +
+                                std::to_string(element_offset) +
+                                "], eax\n";
+                    }
+
+                    if (!fixed)
+                    {
+                        output +=
+                            "    lea rax, [rbp" +
+                            std::to_string(data_offset) + "]\n"
+                            "    mov qword [rbp" +
+                            std::to_string(offset) + "], rax\n";
+                    }
                     break;
                 }
             }

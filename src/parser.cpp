@@ -95,8 +95,15 @@ std::string Parser::parse_type()
     {
         if (match(TokenType::LeftBracket))
         {
-            expect(TokenType::RightBracket);
-            type = "char[]";
+            if (match(TokenType::RightBracket))
+                type = "char[]";
+            else
+            {
+                if (current().type != TokenType::Integer)
+                    throw std::runtime_error("Array size must be an integer");
+                type = "char[" + advance().value + "]";
+                expect(TokenType::RightBracket);
+            }
         }
         else
             type = "char";
@@ -115,6 +122,19 @@ std::string Parser::parse_type()
     }
     else
         throw std::runtime_error("Unsupported type");
+
+    while (match(TokenType::LeftBracket))
+    {
+        if (match(TokenType::RightBracket))
+            type += "[]";
+        else
+        {
+            if (current().type != TokenType::Integer)
+                throw std::runtime_error("Array size must be an integer");
+            type += "[" + advance().value + "]";
+            expect(TokenType::RightBracket);
+        }
+    }
 
     while (match(TokenType::Star))
         type += "*";
@@ -537,6 +557,19 @@ Statement Parser::parse_statement()
 
         statement.name = advance().value;
 
+        if (match(TokenType::LeftBracket))
+        {
+            if (match(TokenType::RightBracket))
+                statement.declared_type += "[]";
+            else
+            {
+                if (current().type != TokenType::Integer)
+                    throw std::runtime_error("Array size must be an integer");
+                statement.declared_type += "[" + advance().value + "]";
+                expect(TokenType::RightBracket);
+            }
+        }
+
         if (current().type == TokenType::LeftParen)
         {
             advance();
@@ -765,6 +798,25 @@ std::unique_ptr<Expression> Parser::parse_power()
 }
 std::unique_ptr<Expression> Parser::parse_primary()
 {
+    if (match(TokenType::LeftBracket))
+    {
+        auto expression = std::make_unique<Expression>();
+        expression->type = Expression::ArrayLiteral;
+
+        if (!match(TokenType::RightBracket))
+        {
+            while (true)
+            {
+                expression->arguments.push_back(parse_expression());
+                if (!match(TokenType::Comma))
+                    break;
+            }
+            expect(TokenType::RightBracket);
+        }
+
+        return expression;
+    }
+
     if (current().type == TokenType::Integer)
     {
         auto expression = std::make_unique<Expression>();
